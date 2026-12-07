@@ -4344,7 +4344,7 @@
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
               <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
-              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📂 Activities count from the file your watch or app exports (.fit, .tcx or .gpx) — Garmin, Strava, Apple Watch, Samsung, Google Fit all do it. Tracking live on your phone counts too. Anything typed in by hand waits for the host's OK.</div>}
+              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📂 You'll need Strava — the free version is fine. Each activity counts from the file you export from strava.com. Tracking live on your phone counts too. Anything typed in by hand waits for the host's OK.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
                 <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "" }); }} style={{ marginTop: 10 }}>
@@ -4411,17 +4411,16 @@
                 <input ref={fileRef} type="file" accept={ACT_ACCEPT} style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f); }} />
                 <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📂 Add from a file</button>
-                <div style={TM_CAPTION}>The export from your own watch or app — .fit, .tcx or .gpx. The distance, the day and the time come straight out of the file.</div>
+                <div style={TM_CAPTION}>The file Strava exports for the activity (free Strava is fine). The distance, the day and the time come straight out of it.</div>
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
-                  <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>How do I get that file?</summary>
-                  <ul style={{ margin: "8px 0 0", paddingLeft: 20, fontSize: 15, lineHeight: 1.5 }}>
-                    <li><b>Garmin Connect</b> — open the activity → ⋯ (top right) → <b>Export to TCX</b>. On the phone app: ⋯ → Export → TCX.</li>
-                    <li><b>Strava</b> — open the activity on strava.com → ⋯ → <b>Export GPX</b> (or Export original).</li>
-                    <li><b>Apple Watch</b> — the Fitness app can't export one workout, so send it on with a free app like <b>HealthFit</b> or <b>RunGap</b> (both export .fit), or let it sync to Strava and export from there.</li>
-                    <li><b>Samsung / Wear OS</b> — let Samsung Health or Google Fit sync to Strava, then export the GPX from Strava. Google Takeout also gives you a .tcx per workout.</li>
-                    <li><b>Zwift, Wahoo, Peloton, Coros, Polar, Suunto</b> — all export .fit or .tcx; any of them work.</li>
-                  </ul>
-                  <div style={{ ...TM_CAPTION, marginTop: 6 }}>A pool swim or a treadmill run has no GPS, so a .gpx of one holds no distance — use .tcx or .fit for those.</div>
+                  <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>How do I get that file from Strava?</summary>
+                  <ol style={{ margin: "8px 0 0", paddingLeft: 22, fontSize: 15, lineHeight: 1.5 }}>
+                    <li>Free Strava is all you need. Open <b>strava.com in a browser</b> — the Strava app itself can't export.</li>
+                    <li>Open the activity and tap <b>⋯</b>.</li>
+                    <li>Outdoors with GPS: <b>Export GPX</b>. Pool swim, treadmill or indoor ride: <b>Export Original</b> — a GPX of an indoor workout holds no distance.</li>
+                    <li>Come back here, tap <b>Add from a file</b> and pick it.</li>
+                  </ol>
+                  <div style={{ ...TM_CAPTION, marginTop: 6 }}>Have a .fit or .tcx straight from Garmin, Wahoo or Zwift? That works too.{chFileOnly(c) ? " No file to be had? Type it in below and the host will check it." : ""}</div>
                 </details>
                 <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>
                 {goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
