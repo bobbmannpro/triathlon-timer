@@ -2105,6 +2105,212 @@
         return { name: nameEl ? (nameEl.textContent || "").trim().slice(0, 80) : "", points: pts };
       }
 
+      // ── Activity files ──────────────────────────────────────────────────────
+      // One finished workout, read out of a file the athlete exported from their
+      // own platform — the proof behind a challenge entry. Three formats cover
+      // every big one:
+      //   .tcx  Garmin Connect, Samsung Health, Google Fit (Takeout), TrainingPeaks
+      //   .gpx  Strava, Komoot, Nike, Apple Watch (via Strava / HealthFit / RunGap)
+      //   .fit  Garmin, Wahoo, Zwift — binary; only the workout summary is read
+      // Indoor workouts have no GPS track, so a GPX of one holds no distance at
+      // all; TCX and FIT still carry the figure, which is why all three are taken.
+      // A multisport file (or a TCX with several activities) comes back as several
+      // workouts, so one triathlon file can log a swim, a bike and a run at once.
+      const ACT_ACCEPT = ".gpx,.tcx,.fit,.GPX,.TCX,.FIT";
+      const ACT_MAX_BYTES = 25 * 1024 * 1024;
+      // What the exporters call the sport, mapped onto the three a challenge counts.
+      function actSport(raw) {
+        const s = String(raw == null ? "" : raw).toLowerCase();
+        if (!s) return null;
+        if (/swim/.test(s)) return "swim";
+        if (/bik|cycl|ride|spin|peloton|zwift/.test(s)) return "bike";
+        if (/run|jog|walk|hik|treadmill|elliptical/.test(s)) return "run";
+        return null;
+      }
+      const FIT_SPORT = { 0: "", 1: "running", 2: "cycling", 5: "swimming", 11: "walking", 17: "hiking", 18: "multisport", 25: "triathlon" };
+      const FIT_MAKER = { 1: "Garmin", 32: "Wahoo", 260: "Zwift" };
+
+      function actFromTcx(doc) {
+        const kid = (el, tag) => el && Array.from(el.children || []).find(ch => ch.tagName === tag);
+        const num = el => { const v = el ? parseFloat(el.textContent) : NaN; return isNaN(v) ? null : v; };
+        const acts = Array.from(doc.getElementsByTagName("Activity"));
+        const creator = doc.getElementsByTagName("Creator")[0] || doc.getElementsByTagName("Author")[0];
+        const dev = (kid(creator, "Name") || {}).textContent || "";
+        const one = (scope, sportAttr) => {
+          const laps = Array.from(scope.getElementsByTagName("Lap"));
+          let m = 0, secs = 0, haveM = false;
+          for (const l of laps) {
+            const d = num(kid(l, "DistanceMeters"));
+            if (d != null) { m += d; haveM = true; }
+            const t = num(kid(l, "TotalTimeSeconds"));
+            if (t != null) secs += t;
+          }
+          const tps = Array.from(scope.getElementsByTagName("Trackpoint"));
+          // No lap totals (some exporters write only the track): take the last
+          // running total on a trackpoint, which is what Garmin writes there.
+          if (!haveM) {
+            for (let i = tps.length - 1; i >= 0; i--) {
+              const d = num(kid(tps[i], "DistanceMeters"));
+              if (d != null && d > 0) { m = d; haveM = true; break; }
+            }
+          }
+          const times = [];
+          for (const tp of tps) { const t = kid(tp, "Time"); const v = t ? Date.parse(t.textContent) : NaN; if (!isNaN(v)) times.push(v); }
+          let at = Date.parse((kid(scope, "Id") || {}).textContent || "");
+          if (isNaN(at) && times.length) at = Math.min(...times);
+          if (!secs && times.length > 1) secs = (Math.max(...times) - Math.min(...times)) / 1000;
+          return { m: haveM ? m : 0, at: isNaN(at) ? null : at, dur: Math.round(secs * 1000) || null,
+                   sport: actSport(sportAttr), points: tps.length, hasTrack: times.length > 0 };
+        };
+        const out = acts.length ? acts.map(a => one(a, a.getAttribute("Sport"))) : [one(doc, null)];
+        return { workouts: out, dev: String(dev).trim().slice(0, 40) };
+      }
+
+      function actFromGpx(doc) {
+        const root = doc.documentElement;
+        const dev = String((root && root.getAttribute("creator")) || "").trim();
+        const trks = Array.from(doc.getElementsByTagName("trk"));
+        const kid = (el, tag) => el && Array.from(el.children || []).find(ch => ch.tagName === tag);
+        const one = scope => {
+          const pts = [], times = [];
+          for (const n of Array.from(scope.getElementsByTagName("trkpt"))) {
+            const lat = parseFloat(n.getAttribute("lat")), lng = parseFloat(n.getAttribute("lon"));
+            if (isNaN(lat) || isNaN(lng)) continue;
+            pts.push([lat, lng]);
+            const t = n.getElementsByTagName("time")[0];
+            if (t) { const v = Date.parse(t.textContent); if (!isNaN(v)) times.push(v); }
+          }
+          let m = 0;
+          for (let i = 1; i < pts.length; i++) m += haversineM(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+          let at = times.length ? Math.min(...times) : NaN;
+          if (isNaN(at)) { const md = doc.getElementsByTagName("metadata")[0]; const t = md && md.getElementsByTagName("time")[0]; at = t ? Date.parse(t.textContent) : NaN; }
+          const typeEl = kid(scope, "type");
+          return { m, at: isNaN(at) ? null : at, dur: times.length > 1 ? Math.max(...times) - Math.min(...times) : null,
+                   sport: actSport(typeEl && typeEl.textContent) || actSport(dev), points: pts.length, hasTrack: pts.length > 0 };
+        };
+        // A planned route (Komoot, RideWithGPS) has rtept and no trkpt: not a workout.
+        const routeOnly = !doc.getElementsByTagName("trkpt").length && !!doc.getElementsByTagName("rtept").length;
+        return { workouts: trks.length ? trks.map(one) : [one(doc)], dev: dev.slice(0, 40), routeOnly };
+      }
+
+      // Garmin's binary format. Only the session summaries (global message 18)
+      // are read — how far, how long, which sport, when it started — plus the
+      // maker from the file header. Everything else is stepped over.
+      function actFromFit(buf) {
+        const b = new DataView(buf), u8 = new Uint8Array(buf);
+        if (b.byteLength < 14) return null;
+        const hdr = u8[0];
+        if (hdr !== 12 && hdr !== 14) return null;
+        if (String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== ".FIT") return null;
+        const end = Math.min(b.byteLength, hdr + b.getUint32(4, true));
+        const SIZE = [1, 1, 1, 2, 2, 4, 4, 1, 4, 8, 1, 2, 4, 1, 8, 8, 8];
+        const INVALID = { 0: 0xFF, 1: 0x7F, 2: 0xFF, 3: 0x7FFF, 4: 0xFFFF, 5: 0x7FFFFFFF, 6: 0xFFFFFFFF, 10: 0, 11: 0, 12: 0, 13: 0xFF };
+        const read = (pos, base, le) => {
+          switch (base) {
+            case 0: case 2: case 10: case 13: return u8[pos];
+            case 1: return b.getInt8(pos);
+            case 3: return b.getInt16(pos, le);
+            case 4: case 11: return b.getUint16(pos, le);
+            case 5: return b.getInt32(pos, le);
+            case 6: case 12: return b.getUint32(pos, le);
+            case 8: return b.getFloat32(pos, le);
+            case 9: return b.getFloat64(pos, le);
+            default: return null;
+          }
+        };
+        const FIT_EPOCH = 631065600000;   // 1989-12-31T00:00:00Z, in ms
+        const defs = {}, sessions = [];
+        let maker = "", p = hdr, guard = 0;
+        while (p < end && guard++ < 4000000) {
+          const h = u8[p++];
+          if (h & 0x80) {                                   // compressed-timestamp data
+            const d = defs[(h >> 5) & 3];
+            if (!d) break;
+            p += d.len; continue;
+          }
+          if (h & 0x40) {                                   // definition message
+            const lt = h & 0x0F, hasDev = !!(h & 0x20);
+            p += 1;                                          // reserved
+            const le = u8[p++] === 0;
+            const g = b.getUint16(p, le); p += 2;
+            const n = u8[p++];
+            const fields = [];
+            let len = 0;
+            for (let i = 0; i < n; i++) {
+              const num = u8[p], size = u8[p + 1], base = u8[p + 2] & 0x1F;
+              fields.push({ num, size, base, at: len });
+              len += size; p += 3;
+            }
+            if (hasDev) {
+              const dn = u8[p++];
+              for (let i = 0; i < dn; i++) { len += u8[p + 1]; p += 3; }
+            }
+            defs[lt] = { g, le, fields, len };
+            continue;
+          }
+          const d = defs[h & 0x0F];                          // data message
+          if (!d) break;
+          if (d.g === 18 || d.g === 0) {
+            const val = fnum => {
+              const f = d.fields.find(x => x.num === fnum);
+              if (!f) return null;
+              const v = read(p + f.at, f.base, d.le);
+              return v == null || v === INVALID[f.base] ? null : v;
+            };
+            if (d.g === 0) { const mk = val(1); if (mk != null && FIT_MAKER[mk]) maker = FIT_MAKER[mk]; }
+            else {
+              const dist = val(9), start = val(2), el = val(7) != null ? val(7) : val(8), sp = val(5);
+              if (dist != null && dist > 0) {
+                sessions.push({ m: dist / 100, at: start != null ? FIT_EPOCH + start * 1000 : null,
+                                dur: el != null ? Math.round(el) : null, sport: actSport(FIT_SPORT[sp] || ""), points: 0, hasTrack: true });
+              }
+            }
+          }
+          p += d.len;
+        }
+        return { workouts: sessions, dev: maker };
+      }
+
+      // 32-bit FNV-1a over the bytes, with the length: enough to spot the very
+      // same file being added twice.
+      function actHash(buf) {
+        const u8 = new Uint8Array(buf);
+        let h = 0x811c9dc5;
+        for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = (h * 0x01000193) >>> 0; }
+        return u8.length.toString(36) + "-" + h.toString(36);
+      }
+
+      // name + bytes → { workouts: [{ m, at, dur, sport }], dev, hash } or { error }
+      function parseActivityFile(name, buf) {
+        const ext = String(name || "").toLowerCase().match(/\.([a-z0-9]+)$/);
+        const kind = ext ? ext[1] : "";
+        if (buf.byteLength > ACT_MAX_BYTES) return { error: "That file is too big (over 25 MB)." };
+        if (kind === "gz" || kind === "zip") return { error: "Unzip the file first, then add the .gpx, .tcx or .fit inside it." };
+        let res = null;
+        if (kind === "fit") {
+          res = actFromFit(buf);
+          if (!res) return { error: "That doesn't look like a .fit file. Export the activity as TCX or GPX instead." };
+        } else {
+          let text = new TextDecoder("utf-8").decode(buf).replace(/^﻿/, "").trim();
+          let doc = null;
+          try { doc = new DOMParser().parseFromString(text, "application/xml"); } catch (_) { doc = null; }
+          if (!doc || doc.getElementsByTagName("parsererror").length) return { error: "Couldn't read that file — it isn't a GPX, TCX or FIT export." };
+          const rootTag = doc.documentElement ? doc.documentElement.tagName : "";
+          if (/TrainingCenterDatabase/i.test(rootTag)) res = actFromTcx(doc);
+          else if (/^gpx$/i.test(rootTag)) res = actFromGpx(doc);
+          else return { error: "Couldn't read that file — it isn't a GPX, TCX or FIT export." };
+        }
+        const raw = res.workouts || [];
+        const workouts = raw.filter(w => w.m > 0).map(w => ({ ...w, m: Math.round(w.m) }));
+        if (!workouts.length) {
+          if (res.routeOnly) return { error: "That's a planned route, not a finished workout. Export the activity itself." };
+          return { error: kind === "gpx" && !raw.some(w => w.points > 1)
+            ? "That GPX holds no GPS track, so it carries no distance. An indoor workout needs a .tcx or .fit export instead."
+            : "No distance in that file. Check it's the activity export, not a planned route." };
+        }
+        return { workouts, dev: res.dev || "", hash: actHash(buf) };
+      }
+
       // ── Formatting helpers ───────────────────────────────────────────────────
       function formatTime(ms) {
         if (ms === null || ms === undefined) return "--:--.-";
@@ -3706,9 +3912,21 @@
       //   status: "setup"|"open", format, sport, sports[], divisions[{id,name,goals}],
       //   prompt, regLink, themes[], unit, startDate, endDate, startAt, endAt,
       //   nextBib, entrants/{uid}: { name, bib, at, division?, pledge?,
-      //   entries/{id}: { m, sport?, at, src, dur?, added }, live?: { m, t } } }
+      //   entries/{id}: { m, sport?, at, src, dur?, added, fn?, dev?, fh?, pend? },
+      //   live?: { m, t } }, proof?: "file" }
+      // An entry from a file keeps the file's name (fn), the device or app that
+      // wrote it (dev) and a hash of its bytes (fh), so the same export can't be
+      // added twice. pend marks one typed in by hand while the host is vetting:
+      // it doesn't count towards anything until they clear it.
       const CH_SOURCES = [["garmin", "Garmin"], ["apple", "Apple Watch"], ["wear", "Samsung / Wear OS"], ["phoneapp", "Phone app (Strava, Nike…)"], ["treadmill", "Treadmill / indoor"], ["pool", "Pool / lap count"], ["other", "Other"]];
       const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app" };
+      // What an activity is backed by. A file exported from the athlete's own
+      // platform, this phone's GPS or the Timeathon watch app is proof in itself;
+      // a figure typed in by hand is their word for it, which a host running a
+      // challenge for real can ask to see first (proof: "file").
+      const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch");
+      const chFileOnly = c => !!c && c.proof === "file";
+      const chSrcText = x => !x ? "Other" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
       const CH_KIND = { swim: { label: "Swim", icon: "🏊", colour: TM.swim }, bike: { label: "Bike", icon: "🚴", colour: TM.bike }, run: { label: "Run", icon: "🏃", colour: TM.run } };
       const CH_DIV_PRESETS = [
@@ -3741,10 +3959,11 @@
       function chStandings(c) {
         const now = Date.now(), goal = chIsGoal(c), sports = chSportsOf(c), divs = chDivs(c), per = chPerUnit(c && c.unit);
         const rows = Object.entries((c && c.entrants) || {}).filter(([, e]) => e && e.name).map(([uid, e]) => {
-          const entries = Object.entries(e.entries || {}).filter(([, x]) => x && x.m > 0).map(([id, x]) => ({ id, ...x, sport: x.sport || (goal ? "run" : "run") }));
+          const all = Object.entries(e.entries || {}).filter(([, x]) => x && x.m > 0).map(([id, x]) => ({ id, ...x, sport: x.sport || (goal ? "run" : "run") }));
+          const entries = all.filter(x => !x.pend), pending = all.filter(x => x.pend);
           const bySport = {}; sports.forEach(s => { bySport[s] = 0; });
           entries.forEach(x => { if (bySport[x.sport] != null) bySport[x.sport] += x.m; });
-          const row = { uid, name: e.name, bib: e.bib, at: e.at || 0, entries, bySport, pledge: e.pledge || "", total: entries.reduce((s, x) => s + x.m, 0),
+          const row = { uid, name: e.name, bib: e.bib, at: e.at || 0, entries, pending, bySport, pledge: e.pledge || "", total: entries.reduce((s, x) => s + x.m, 0),
                         live: e.live && now - (e.live.t || 0) < 90000 ? e.live : null };
           if (goal) {
             const div = divs.find(d => d.id === e.division) || divs[0] || { goals: {} };
@@ -3874,7 +4093,9 @@
         const [tab, setTab] = React.useState(viewer ? (role === "spectator" ? "standings" : "me") : "setup");
         const [msg, setMsg] = React.useState("");
         const [find, setFind] = React.useState("");
-        const [entry, setEntry] = React.useState(null);        // manual entry form
+        const [entry, setEntry] = React.useState(null);        // typed-in entry form
+        const [imp, setImp] = React.useState(null);            // workouts read out of a file, waiting to be confirmed
+        const fileRef = React.useRef(null);
         const [run, setRun] = React.useState(null);            // phone GPS activity in progress
         const [watchTok, setWatchTok] = React.useState(null);  // this athlete's watch code for this challenge
         const [joinDiv, setJoinDiv] = React.useState(null);
@@ -3918,7 +4139,9 @@
         React.useEffect(() => {
           if (actionDone.current || !action || !meNow || !onNow) return;
           actionDone.current = true; setTab("me");
-          if (action === "add") setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: chSportsOf(c)[chSportsOf(c).length - 1], du: "" });
+          // A challenge that runs on files opens on the three ways to log one, not
+          // straight into the text boxes.
+          if (action === "add" && !chFileOnly(c)) setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: chSportsOf(c)[chSportsOf(c).length - 1], du: "" });
           if (action === "run") setTimeout(() => { const b = document.getElementById("ch-start-run"); if (b) b.click(); }, 50);
         }, [!!meNow, !!onNow, action]);
         // stop GPS if the page goes away
@@ -3940,6 +4163,9 @@
         const finishers = goal ? rows.filter(r => r.finished) : [];
         const theme = chTheme(c, now);
         const word = goal ? "activity" : "run";
+        // typed-in activities the host hasn't cleared yet
+        const waiting = rows.flatMap(r => (r.pending || []).map(x => ({ uid: r.uid, name: r.name, bib: r.bib, x })))
+                            .sort((a, b) => (a.x.added || 0) - (b.x.added || 0));
         const countdown = t => { const s = Math.max(0, Math.round((t - now) / 1000)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
           return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; };
         const phaseLine = phase === "unset" ? "Dates not set yet"
@@ -3959,6 +4185,43 @@
             setMsg(""); setTab("me");
           } catch (e) { setMsg("Couldn't sign you up: " + e.message); }
         }
+        // A file the athlete exported from their own platform. Everything that
+        // counts — how far, when, how long — comes out of the file, not a text box.
+        async function importFile(file) {
+          if (!file) return;
+          setMsg("Reading " + file.name + "…");
+          let res;
+          try { res = parseActivityFile(file.name, await file.arrayBuffer()); }
+          catch (er) { setMsg("Couldn't read that file: " + er.message); return; }
+          if (res.error) { setMsg(res.error); return; }
+          const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
+          if (res.hash && mine.some(x => x.fh === res.hash)) { setMsg("You've added that exact file already."); return; }
+          const found = res.workouts.map((w, i) => {
+            const at = Math.min(w.at || Date.now(), Date.now());
+            // the same workout exported from two apps: same start, same distance
+            const twice = mine.some(x => Math.abs((x.at || 0) - at) < 120000 && Math.abs((x.m || 0) - w.m) < 50);
+            return { ...w, key: i, at, sport: w.sport || (goal ? "" : "run"), use: !twice, twice,
+                     bad: at < c.startAt ? "it's from before the challenge started"
+                        : at > c.endAt ? "it's after the challenge ended"
+                        : w.m > 200000 ? "one activity can't be over 200 km" : "" };
+          });
+          setEntry(null); setMsg("");
+          setImp({ name: file.name.slice(0, 60), dev: res.dev || "", hash: res.hash, rows: found });
+        }
+        async function saveImport() {
+          const use = imp.rows.filter(r => r.use && !r.bad);
+          if (!use.length) { setMsg("Nothing in that file to add."); return; }
+          if (goal && use.some(r => !r.sport)) { setMsg("Say which sport each one was first."); return; }
+          try {
+            for (const r of use) {
+              await ref.child("entrants/" + currentUser.uid + "/entries").push({
+                m: r.m, sport: goal ? r.sport : null, at: r.at, src: "file", dur: r.dur || null,
+                fn: imp.name, dev: imp.dev.slice(0, 40) || null, fh: imp.hash || null, added: Date.now() });
+            }
+            setImp(null);
+            setMsg("✓ Added " + use.map(r => chFmt(r.m, unit)).join(" + ") + " from " + imp.name);
+          } catch (er) { setMsg("Couldn't save: " + er.message); }
+        }
         async function saveEntry(e) {
           const v = parseFloat(String(e.dist).replace(",", "."));
           if (!(v > 0)) { setMsg("Enter the distance."); return; }
@@ -3969,9 +4232,12 @@
           if (at < c.startAt || at > c.endAt) { setMsg(`Activities must be between ${chDay(c.startAt)} and ${chDay(c.endAt)}.`); return; }
           const parts = String(e.time || "").split(":").map(Number).filter(x => !isNaN(x));
           const dur = parts.length ? parts.reduce((s, x) => s * 60 + x, 0) * 1000 * (parts.length === 1 ? 60 : 1) : null;
+          const pend = chFileOnly(c) || null;
           try {
-            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? e.sport : null, at, src: e.src || "other", dur: dur || null, added: Date.now() });
-            setEntry(null); setMsg(`✓ Added ${goal ? CH_KIND[e.sport].label.toLowerCase() + " " : ""}${chFmt(m, unit)}`);
+            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? e.sport : null, at, src: e.src || "other", dur: dur || null, pend, added: Date.now() });
+            setEntry(null);
+            setMsg(pend ? `Sent to the host: ${chFmt(m, unit)}. It counts once they've said yes.`
+                        : `✓ Added ${goal ? CH_KIND[e.sport].label.toLowerCase() + " " : ""}${chFmt(m, unit)}`);
           } catch (er) { setMsg("Couldn't save: " + er.message); }
         }
         function startRun(sport) {
@@ -4078,6 +4344,7 @@
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
               <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
+              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📂 Activities count from the file your watch or app exports (.fit, .tcx or .gpx) — Garmin, Strava, Apple Watch, Samsung, Google Fit all do it. Tracking live on your phone counts too. Anything typed in by hand waits for the host's OK.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
                 <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "" }); }} style={{ marginTop: 10 }}>
@@ -4139,11 +4406,28 @@
                 style={{ ...btnStyle(TM.ink), minHeight: 42, flex: "1 1 100%" }}>📣 Share my finisher badge</button>}
             </div>
 
-            {phase === "on" && !run && !entry && (
+            {phase === "on" && !run && !entry && !imp && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
-                <button onClick={() => setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: sports[sports.length - 1], du: "" })} style={{ ...btnStyle(TM.ink), minHeight: 56 }}>📝 Add {goal ? "an activity" : "a run"} from my watch or app</button>
+                <input ref={fileRef} type="file" accept={ACT_ACCEPT} style={{ display: "none" }}
+                  onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f); }} />
+                <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📂 Add from a file</button>
+                <div style={TM_CAPTION}>The export from your own watch or app — .fit, .tcx or .gpx. The distance, the day and the time come straight out of the file.</div>
+                <details style={{ ...rowStyle(), padding: "8px 12px" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>How do I get that file?</summary>
+                  <ul style={{ margin: "8px 0 0", paddingLeft: 20, fontSize: 15, lineHeight: 1.5 }}>
+                    <li><b>Garmin Connect</b> — open the activity → ⋯ (top right) → <b>Export to TCX</b>. On the phone app: ⋯ → Export → TCX.</li>
+                    <li><b>Strava</b> — open the activity on strava.com → ⋯ → <b>Export GPX</b> (or Export original).</li>
+                    <li><b>Apple Watch</b> — the Fitness app can't export one workout, so send it on with a free app like <b>HealthFit</b> or <b>RunGap</b> (both export .fit), or let it sync to Strava and export from there.</li>
+                    <li><b>Samsung / Wear OS</b> — let Samsung Health or Google Fit sync to Strava, then export the GPX from Strava. Google Takeout also gives you a .tcx per workout.</li>
+                    <li><b>Zwift, Wahoo, Peloton, Coros, Polar, Suunto</b> — all export .fit or .tcx; any of them work.</li>
+                  </ul>
+                  <div style={{ ...TM_CAPTION, marginTop: 6 }}>A pool swim or a treadmill run has no GPS, so a .gpx of one holds no distance — use .tcx or .fit for those.</div>
+                </details>
                 <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>
                 {goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
+                <button onClick={() => setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: sports[sports.length - 1], du: "" })}
+                  style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>
+                  {chFileOnly(c) ? "No file? Type it in for the host to check" : `📝 Type in ${goal ? "an activity" : "a run"}`}</button>
               </div>
             )}
             {phase === "before" && <div style={{ ...rowStyle(), marginTop: 12, fontWeight: 700 }}>You're in! Activities count from {chWhen(c.startAt)}.</div>}
@@ -4161,9 +4445,42 @@
                 </div>
               </div>
             )}
+            {imp && (
+              <div style={{ ...rowStyle(TM.warn), marginTop: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 900 }}>{imp.rows.length > 1 ? `${imp.rows.length} activities in this file` : "From your file"}</div>
+                <div style={TM_CAPTION}>{imp.name}{imp.dev ? " · " + imp.dev : ""}</div>
+                {imp.rows.map((r, i) => {
+                  const put = patch => setImp({ ...imp, rows: imp.rows.map((x, j) => j === i ? { ...x, ...patch } : x) });
+                  return (
+                    <div key={r.key} style={{ borderTop: `1px solid ${TM.line}`, paddingTop: 8, marginTop: 8 }}>
+                      <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        {(imp.rows.length > 1 || r.twice) && <input type="checkbox" checked={!!r.use} disabled={!!r.bad} onChange={ev => put({ use: ev.target.checked })} style={{ width: 24, height: 24 }} />}
+                        <span style={{ fontSize: 22, fontWeight: 900 }}>{chFmt(r.m, unit)}</span>
+                        {r.dur ? <span style={{ fontSize: 17, fontWeight: 800 }}>· {chDur(r.dur)}</span> : null}
+                      </label>
+                      <div style={TM_CAPTION}>{chWhen(r.at)}{r.twice ? " · you've logged this one already, so it's left out — tick it if it really is a second activity" : ""}</div>
+                      {r.bad ? <div style={{ fontWeight: 800, color: TM.live, marginTop: 4 }}>This one can't count — {r.bad}.</div> : goal && (
+                        <>
+                          <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                            {sports.map(sp => <button type="button" key={sp} onClick={() => put({ sport: sp })} aria-pressed={r.sport === sp}
+                              style={{ ...btnStyle(CH_KIND[sp].colour, r.sport !== sp), flex: 1, minHeight: 44 }}>{CH_KIND[sp].icon} {CH_KIND[sp].label}</button>)}
+                          </div>
+                          {!r.sport && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 4 }}>The file doesn't say which sport this was — pick it.</div>}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <button onClick={saveImport} style={{ ...btnStyle(TM.ink), flex: 2, minHeight: 50 }}>Add to my challenge</button>
+                  <button onClick={() => { setImp(null); setMsg(""); }} style={{ ...btnStyle(TM.ink, true), flex: 1, minHeight: 50 }}>Cancel</button>
+                </div>
+              </div>
+            )}
             {entry && (
               <form onSubmit={e => { e.preventDefault(); saveEntry(entry); }} style={{ ...rowStyle(), marginTop: 14 }}>
                 <div style={{ fontSize: 18, fontWeight: 900 }}>Add {goal ? "an activity" : "a run"}</div>
+                {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800 }}>This challenge runs on files, so what you type here waits for the host to say yes. A file counts the moment you add it.</div>}
                 {goal && (
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                     {sports.map(s => <button type="button" key={s} onClick={() => setEntry({ ...entry, sport: s, du: s === "swim" ? (entry.du || "yd") : "" })} aria-pressed={entry.sport === s}
@@ -4193,14 +4510,14 @@
             )}
             {msg && <div role="status" style={{ fontWeight: 800, marginTop: 10 }}>{msg}</div>}
 
-            {me.entries.length > 0 && (
+            {(me.entries.length > 0 || me.pending.length > 0) && (
               <div style={{ marginTop: 16 }}>
                 <div style={TM_LABEL}>My activities</div>
-                {[...me.entries].sort((a, b) => b.at - a.at).map(x => (
-                  <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: `1px solid ${TM.line}` }}>
+                {[...me.entries, ...me.pending].sort((a, b) => b.at - a.at).map(x => (
+                  <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: `1px solid ${TM.line}`, opacity: x.pend ? 0.6 : 1 }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 800 }}>{goal ? CH_KIND[x.sport].icon + " " : ""}{chFmt(x.m, unit)}{goal && x.sport === "swim" ? ` (${Math.round(x.m / 0.9144)} yd)` : ""}{x.dur ? ` · ${chDur(x.dur)}` : ""}</div>
-                      <div style={TM_CAPTION}>{chDay(x.at)} · {CH_SRC_LABEL[x.src] || "Other"}</div>
+                      <div style={TM_CAPTION}>{chDay(x.at)} · {chSrcText(x)}{x.pend ? " · waiting for the host" : chProved(x) ? " · ✓" : ""}</div>
                     </div>
                     {phase === "on" && <button onClick={() => { if (confirm("Remove this activity?")) ref.child(`entrants/${currentUser.uid}/entries/${x.id}`).remove().catch(e => setMsg(e.message)); }}
                       aria-label="Remove activity" style={{ background: "none", border: "none", fontSize: 20, color: TM.live, cursor: "pointer" }}>×</button>}
@@ -4293,6 +4610,18 @@
               </div>
             </div>
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
+              <div style={TM_LABEL}>What counts as proof</div>
+              <div style={{ display: "flex", gap: 6 }}>
+                {[["any", "Anything they log"], ["file", "Files only"]].map(([k, l]) => (
+                  <button key={k} onClick={() => set("proof", k === "file" ? "file" : null)} aria-pressed={(c.proof === "file" ? "file" : "any") === k}
+                    style={{ ...btnStyle(TM.ink, (c.proof === "file" ? "file" : "any") !== k), minHeight: 44, flex: 1, fontSize: 15 }}>{l}</button>
+                ))}
+              </div>
+              <div style={TM_CAPTION}>{chFileOnly(c)
+                ? "Counts by itself: a file exported from their watch or app (.fit / .tcx / .gpx), the Timeathon watch app, or an activity tracked live on their phone. A distance typed in by hand waits here for your OK."
+                : "A distance typed in by hand counts as soon as they add it, the same as a file or a tracked activity. Good for a friendly challenge; for one with a prize, ask for files."}</div>
+            </div>
+            <div style={{ ...rowStyle(), marginBottom: 12 }}>
               <div style={TM_LABEL}>Sign-up extras</div>
               <label style={{ fontSize: 14, fontWeight: 700 }}>Pledge question (optional)</label>
               <input defaultValue={c.prompt || ""} placeholder="If I commit to consistent movement for 31 days, I believe I can ___" onBlur={e => set("prompt", e.target.value.trim() || null)} style={{ ...inputS, width: "100%" }} />
@@ -4318,6 +4647,24 @@
               <div style={TM_CAPTION}>Everyone who signs up gets the next bib number, to save or print. While open, the challenge is listed for athletes on the home screen.</div>
             </div>
             {msg && <div role="status" style={{ fontWeight: 800, margin: "8px 0" }}>{msg}</div>}
+            {waiting.length > 0 && (
+              <div style={{ ...rowStyle(TM.live), marginBottom: 12 }}>
+                <div style={TM_LABEL}>Waiting for your OK ({waiting.length})</div>
+                <div style={TM_CAPTION}>Typed in by hand, so nothing counts until you say so. Ask for the file or a screenshot if you want to see it.</div>
+                {waiting.map(w => (
+                  <div key={w.uid + "/" + w.x.id} style={{ borderTop: `1px solid ${TM.line}`, paddingTop: 8, marginTop: 8 }}>
+                    <div style={{ fontWeight: 800 }}>#{w.bib} {w.name} — {goal && CH_KIND[w.x.sport] ? CH_KIND[w.x.sport].icon + " " : ""}{chFmt(w.x.m, unit)}{w.x.dur ? ` · ${chDur(w.x.dur)}` : ""}</div>
+                    <div style={TM_CAPTION}>{chDay(w.x.at)} · said it was tracked with {CH_SRC_LABEL[w.x.src] || "something else"}</div>
+                    <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                      <button onClick={() => ref.child(`entrants/${w.uid}/entries/${w.x.id}/pend`).remove().catch(e => setMsg(e.message))}
+                        style={{ ...btnStyle(TM.warn), flex: 1, minHeight: 42 }}>Count it</button>
+                      <button onClick={() => { if (confirm(`Throw out ${chFmt(w.x.m, unit)} from ${w.name}?`)) ref.child(`entrants/${w.uid}/entries/${w.x.id}`).remove().catch(e => setMsg(e.message)); }}
+                        style={{ ...btnStyle(TM.live, true), flex: 1, minHeight: 42 }}>Throw out</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             <div style={TM_LABEL}>Entrants ({rows.length}){goal ? ` · ${finishers.length} finished` : ""}</div>
             {rows.map(r => (
               <details key={r.uid} style={{ ...rowStyle(), marginBottom: 6, padding: "8px 12px" }}>
@@ -4325,7 +4672,7 @@
                 {r.pledge && <div style={{ ...TM_CAPTION, fontStyle: "italic", padding: "4px 0" }}>Pledge: {r.pledge}</div>}
                 {[...r.entries].sort((a, b) => b.at - a.at).map(x => (
                   <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: `1px solid ${TM.line}` }}>
-                    <div style={{ flex: 1, fontSize: 15 }}>{goal ? CH_KIND[x.sport].label + " " : ""}{chFmt(x.m, unit)}{x.dur ? ` · ${chDur(x.dur)}` : ""} · {chDay(x.at)} · {CH_SRC_LABEL[x.src] || "Other"}</div>
+                    <div style={{ flex: 1, fontSize: 15 }}>{goal ? CH_KIND[x.sport].label + " " : ""}{chFmt(x.m, unit)}{x.dur ? ` · ${chDur(x.dur)}` : ""} · {chDay(x.at)} · {chProved(x) ? "✓ " : ""}{chSrcText(x)}{x.fn ? ` (${x.fn})` : ""}</div>
                     <button onClick={() => { if (confirm(`Remove ${chFmt(x.m, unit)} from ${r.name}?`)) ref.child(`entrants/${r.uid}/entries/${x.id}`).remove().catch(e => setMsg(e.message)); }}
                       style={{ ...btnStyle(TM.live, true), minHeight: 34, padding: "0 10px", fontSize: 14 }}>Remove</button>
                   </div>
