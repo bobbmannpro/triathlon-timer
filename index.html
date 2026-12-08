@@ -4556,7 +4556,7 @@
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
               <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
-              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📂 You'll need Strava — the free version is fine. Each activity counts from the file you export from strava.com. Nothing else counts for this challenge.</div>}
+              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📸 You'll need Strava — the free version is fine. After each workout, add a screenshot of it from the Strava app (or its exported file). Nothing else counts for this challenge.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
                 <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "", terms: !!(v.terms && v.terms.checked) }); }} style={{ marginTop: 10 }}>
@@ -4578,13 +4578,13 @@
                   </>)}
                   <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 12, fontSize: 15, lineHeight: 1.4, cursor: "pointer" }}>
                     <input type="checkbox" name="terms" required style={{ width: 24, height: 24, flex: "0 0 auto", marginTop: 1 }} />
-                    <span>I agree to the <b>challenge terms</b>: my name, bib and {goal ? "swim, bike and run progress" : "distance"} are shown to everyone in this challenge, and the {goal ? "runs, rides and swims" : "activities"} I add or connect count towards it.</span>
+                    <span>I agree to the <b>challenge terms</b>: my name, bib and {goal ? "swim, bike and run progress" : "distance"} are shown to everyone in this challenge, and the {goal ? "runs, rides and swims" : "activities"} I add count towards it.</span>
                   </label>
                   <details style={{ fontSize: 14, marginTop: 6 }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700 }}>Read the challenge terms</summary>
                     <ul style={{ margin: "6px 0 0", paddingLeft: 20, lineHeight: 1.5 }}>
                       <li>Everyone in {c.name || "this challenge"} can see your name, bib number, {goal ? "division, and how far along you are in each sport" : "total distance"} — and whether you've finished.</li>
-                      <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
+                      <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a Strava screenshot or file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
                       <li>Activities count only between {chDay(c.startAt)} and {chDay(c.endAt)}. The host can remove anything that doesn't belong.</li>
                       <li>When you finish, your certificate and a sheet of your results {CH_EMAIL_LIVE ? "are sent to the email on your account" : "are ready to download here"}.</li>
                       <li>You can leave at any time: the host removes you, or you delete your account in Profile. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</li>
