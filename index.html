@@ -3919,7 +3919,7 @@
       // added twice. pend marks one typed in by hand while the host is vetting:
       // it doesn't count towards anything until they clear it.
       const CH_SOURCES = [["garmin", "Garmin"], ["apple", "Apple Watch"], ["wear", "Samsung / Wear OS"], ["phoneapp", "Phone app (Strava, Nike…)"], ["treadmill", "Treadmill / indoor"], ["pool", "Pool / lap count"], ["other", "Other"]];
-      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava" };
+      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Strava screenshot" };
       // What an activity is backed by. A file exported from the athlete's own
       // platform, this phone's GPS or the Timeathon watch app is proof in itself;
       // a figure typed in by hand is their word for it, which a host running a
@@ -3931,13 +3931,90 @@
       // Strava API app) and emailing the certificate + results on finishing.
       const CH_STRAVA_LIVE = false;
       const CH_EMAIL_LIVE = false;
-      const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch" || x.src === "strava");
+      const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch" || x.src === "strava" || x.src === "shot");
       const stravaCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
       const chFileOnly = c => !!c && c.proof === "file";
       // Strava's Share → Copy Link gives strava.com/activities/<number>; Strava's own
       // export address for that number downloads the file in the athlete's browser,
       // signed in as them (no Strava API involved).
       const stravaActId = t => { const m = String(t || "").match(/strava\.com\/activities\/(\d{5,})/i); return m ? m[1] : null; };
+      // ── Strava screenshot reader ──
+      // Reads a screenshot of a Strava activity on the phone (text recognition runs in
+      // the browser; the picture never leaves the phone). It must look like Strava:
+      // Strava's own words or Strava orange, and none of another app's. Distance, time,
+      // sport and day all come from the picture; nothing is typed.
+      let chOcrP = null;
+      function chOcr() {
+        if (!chOcrP) chOcrP = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = () => res(window.Tesseract); sc.onerror = () => { chOcrP = null; rej(new Error("Couldn't load the screenshot reader — check your connection.")); }; document.head.appendChild(sc); });
+        return chOcrP;
+      }
+      async function chShotPixels(file) {
+        const url = URL.createObjectURL(file);
+        try {
+          const im = await chLoadImg(url), k = Math.min(1, 360 / im.width);
+          const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+          const g = cv.getContext("2d"); g.drawImage(im, 0, 0, cv.width, cv.height);
+          const d = g.getImageData(0, 0, cv.width, cv.height).data; let orange = 0, blue = 0;
+          for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2];
+            if (r > 225 && gg > 50 && gg < 115 && b < 60) orange++;
+            if (b > 170 && r < 60 && gg > 90 && gg < 190) blue++; }
+          const n = d.length / 4; return { orange: orange / n, blue: blue / n, tall: im.height > im.width };
+        } finally { URL.revokeObjectURL(url); }
+      }
+      const CH_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+      // Turns the recognised text into one workout, or says why it can't.
+      function chParseShot(text, px, now = Date.now()) {
+        const t = String(text || "").replace(/[|]/g, " "), low = t.toLowerCase();
+        const other = low.match(/garmin|connect iq|training effect|body battery|apple fitness|activity rings|nike run club|peloton|polar flow|coros|suunto|wahoo|zwift|fitbit|samsung health|google fit|mapmyrun|runkeeper|whoop/);
+        if (other) return { error: `That looks like ${other[0].replace(/\b\w/g, ch => ch.toUpperCase())}, not Strava. Screenshot the workout in the Strava app.` };
+        const words = (low.match(/strava|kudos|relative effort|moving time|elevation gain|best efforts|achievements|segments|give kudos|matched activities|beacon/g) || []);
+        const isStrava = /strava/.test(low) || (px.orange > 0.0015 && new Set(words).size >= 2);
+        if (!isStrava) return { error: "That doesn't look like a Strava screenshot. Open the workout in the Strava app, screenshot it (with the distance and date showing) and try again." };
+        // distance
+        const num = v => parseFloat(String(v).replace(/,/g, ""));
+        let dm = t.match(/distance[^\d]{0,12}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/\b([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i);
+        if (!dm) return { error: "Couldn't find the distance. Make sure it's in the screenshot." };
+        const PER = { mi: 1609.344, km: 1000, yd: 0.9144, m: 1 };
+        const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
+        if (!(m > 0)) return { error: "Couldn't read the distance." };
+        // sport
+        const sport = /\bswim|\/100\s?(yd|m)\b/i.test(t) || unitD === "yd" || unitD === "m" ? "swim"
+          : /\bride\b|\bcycl|avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
+          : /\brun\b|\/mi\b|\/km\b|\bpace\b/i.test(t) ? "run" : null;
+        if (!sport) return { error: "Couldn't tell if it was a swim, ride or run. Include the activity's title and stats in the screenshot." };
+        if (/\bwalk\b|\bhike\b|e-?bike/i.test(t) && !/\brun\b|\bride\b|\bswim\b/i.test(t)) return { error: "Walks, hikes and e-bike rides don't count — only runs, rides and swims." };
+        // moving time
+        let dur = null;
+        const tm = t.match(/(?:moving time|elapsed time|\btime)[^\d]{0,12}(\d{1,2}:\d{2}(?::\d{2})?|\d+h\s*\d+m(?:\s*\d+s)?|\d+m\s*\d+s)/i);
+        if (tm) { const v = tm[1];
+          if (/h|m/.test(v)) { const h = +(v.match(/(\d+)h/) || [0, 0])[1], mi = +(v.match(/(\d+)m/) || [0, 0])[1], se = +(v.match(/(\d+)s/) || [0, 0])[1]; dur = ((h * 60 + mi) * 60 + se) * 1000; }
+          else { const p = v.split(":").map(Number); dur = (p.length === 3 ? (p[0] * 3600 + p[1] * 60 + p[2]) : (p[0] * 60 + p[1])) * 1000; } }
+        if (!dur) {   // labels on one line, numbers on the next: the clock time that isn't a pace or time of day
+          const cl = [...t.matchAll(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b(?!\s*(?:\/|am|pm|a\.m|p\.m))/gi)].map(x => x[3] != null ? (+x[1] * 3600 + +x[2] * 60 + +x[3]) : (+x[1] * 60 + +x[2]));
+          if (cl.length) dur = Math.max(...cl) * 1000;
+        }
+        // the day
+        let at = null; const today = new Date(now); today.setHours(12, 0, 0, 0);
+        if (/\btoday\b/i.test(t)) at = today.getTime();
+        else if (/\byesterday\b/i.test(t)) at = today.getTime() - 86400000;
+        else {
+          const md = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/i);
+          if (md) { const y = md[3] ? +md[3] : today.getFullYear(); const d = new Date(y, CH_MONTHS.indexOf(md[1].toLowerCase()), +md[2], 12);
+            if (!md[3] && d.getTime() > now + 86400000) d.setFullYear(y - 1); at = d.getTime(); }
+          else { const wd = t.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+            if (wd) { const want = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[1].toLowerCase()); const d = new Date(today); while (d.getDay() !== want) d.setDate(d.getDate() - 1); at = d.getTime(); } }
+        }
+        if (!at) return { error: "Couldn't find the date. Make sure the date (or \"Today\") is in the screenshot." };
+        return { workouts: [{ m, sport, at: Math.min(at, now), dur }], dev: "Strava screenshot" };
+      }
+      async function chReadShot(file) {
+        const [T, px] = await Promise.all([chOcr(), chShotPixels(file)]);
+        const r = await T.recognize(file, "eng");
+        const out = chParseShot(r.data.text, px);
+        const buf = await file.arrayBuffer();
+        out.hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf))).slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
+        return out;
+      }
       function StravaLinkHelper({ onPick }) {
         const [link, setLink] = useState(""), [got, setGot] = useState(null), [err, setErr] = useState("");
         const id = stravaActId(link);
@@ -3982,7 +4059,7 @@
           </div>
         );
       }
-      const chSrcText = x => !x ? "Other" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
+      const chSrcText = x => !x ? "Other" : x.src === "shot" ? "Strava screenshot" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
       const CH_KIND = { swim: { label: "Swim", icon: "🏊", colour: TM.swim }, bike: { label: "Bike", icon: "🚴", colour: TM.bike }, run: { label: "Run", icon: "🏃", colour: TM.run } };
       const CH_DIV_PRESETS = [
@@ -4197,7 +4274,7 @@
         const [find, setFind] = React.useState("");
         const [entry, setEntry] = React.useState(null);        // typed-in entry form
         const [imp, setImp] = React.useState(null);            // workouts read out of a file, waiting to be confirmed
-        const fileRef = React.useRef(null);
+        const fileRef = React.useRef(null), shotRef = React.useRef(null);
         const [run, setRun] = React.useState(null);            // phone GPS activity in progress
         const [watchTok, setWatchTok] = React.useState(null);  // this athlete's watch code for this challenge
         const [joinDiv, setJoinDiv] = React.useState(null);
@@ -4294,15 +4371,15 @@
         }
         // A file the athlete exported from their own platform. Everything that
         // counts — how far, when, how long — comes out of the file, not a text box.
-        async function importFile(file) {
+        async function importFile(file, shot) {
           if (!file) return;
-          setMsg("Reading " + file.name + "…");
+          setMsg(shot ? "Reading your screenshot… (the first time takes a few seconds)" : "Reading " + file.name + "…");
           let res;
-          try { res = parseActivityFile(file.name, await file.arrayBuffer()); }
-          catch (er) { setMsg("Couldn't read that file: " + er.message); return; }
+          try { res = shot ? await chReadShot(file) : parseActivityFile(file.name, await file.arrayBuffer()); }
+          catch (er) { setMsg("Couldn't read that " + (shot ? "screenshot" : "file") + ": " + er.message); return; }
           if (res.error) { setMsg(res.error); return; }
           const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
-          if (res.hash && mine.some(x => x.fh === res.hash)) { setMsg("You've added that exact file already."); return; }
+          if (res.hash && mine.some(x => x.fh === res.hash)) { setMsg(shot ? "You've added that screenshot already." : "You've added that exact file already."); return; }
           const found = res.workouts.map((w, i) => {
             const at = Math.min(w.at || Date.now(), Date.now());
             // the same workout exported from two apps: same start, same distance
@@ -4314,7 +4391,7 @@
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
           });
           setEntry(null); setMsg("");
-          setImp({ name: file.name.slice(0, 60), dev: res.dev || "", hash: res.hash, rows: found });
+          setImp({ name: shot ? "your Strava screenshot" : file.name.slice(0, 60), dev: res.dev || "", hash: res.hash, rows: found, src: shot ? "shot" : "file" });
         }
         async function saveImport() {
           const use = imp.rows.filter(r => r.use && !r.bad);
@@ -4323,7 +4400,7 @@
           try {
             for (const r of use) {
               await ref.child("entrants/" + currentUser.uid + "/entries").push({
-                m: r.m, sport: goal ? r.sport : null, at: r.at, src: "file", dur: r.dur || null,
+                m: r.m, sport: goal ? r.sport : null, at: r.at, src: imp.src || "file", dur: r.dur || null,
                 fn: imp.name, dev: imp.dev.slice(0, 40) || null, fh: imp.hash || null, added: Date.now() });
             }
             setImp(null);
@@ -4548,6 +4625,11 @@
                     style={{ ...btnStyle("#FC5200"), background: "#FC5200", color: "#FFFFFF", borderColor: "#FC5200", minHeight: 56 }}>Connect with Strava</button>
                 ))}
                 {CH_STRAVA_LIVE && !me.strava && <div style={TM_CAPTION}>Connect once and every run, ride and swim you save in Strava during the challenge is added for you. Or add each one from a file:</div>}
+                <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
+                  onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true); }} />
+                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a Strava screenshot</button>
+                <div style={TM_CAPTION}>Open the workout in the Strava app and take a screenshot showing the title, the date and the distance. The app reads the numbers off it — nothing to type. Only Strava screenshots work.</div>
+                <div style={{ ...TM_LABEL, marginTop: 6 }}>Or add the workout's file</div>
                 <StravaLinkHelper onPick={() => fileRef.current && fileRef.current.click()} />
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
                   <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>On a computer instead?</summary>
