@@ -3934,6 +3934,37 @@
       const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch" || x.src === "strava");
       const stravaCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
       const chFileOnly = c => !!c && c.proof === "file";
+      // Strava's Share → Copy Link gives strava.com/activities/<number>; Strava's own
+      // export address for that number downloads the file in the athlete's browser,
+      // signed in as them (no Strava API involved).
+      const stravaActId = t => { const m = String(t || "").match(/strava\.com\/activities\/(\d{5,})/i); return m ? m[1] : null; };
+      function StravaLinkHelper({ onPick }) {
+        const [link, setLink] = useState(""), [got, setGot] = useState(null), [err, setErr] = useState("");
+        const id = stravaActId(link);
+        const go = kind => {
+          if (!id) { setErr(/app\.link|strava\.app/i.test(link) ? "That's a short Strava link. Open it, then copy the address that starts with strava.com/activities/." : "Paste the link from Strava's Share → Copy Link."); return; }
+          setErr(""); setGot(kind);
+          window.open(`https://www.strava.com/activities/${id}/export_original`, "_blank", "noopener");
+        };
+        return (
+          <div style={{ ...rowStyle(TM.warn), padding: "12px 12px" }}>
+            <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>1 · Get the file from Strava</div>
+            <div style={{ ...TM_CAPTION, marginBottom: 8 }}>In the Strava app open the workout, tap <b>Share</b> → <b>Copy Link</b>, and paste it here.</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input value={link} onChange={ev => { setLink(ev.target.value); setErr(""); setGot(null); }} placeholder="strava.com/activities/…" inputMode="url"
+                style={{ flex: 1, minWidth: 0, minHeight: 48, fontSize: 16, padding: "0 10px", border: `2px solid ${TM.ink}`, borderRadius: 6 }} />
+              {navigator.clipboard && navigator.clipboard.readText && <button onClick={async () => { try { const t = await navigator.clipboard.readText(); setLink(t); setErr(""); setGot(null); } catch (_) { setErr("Press and hold in the box, then Paste."); } }}
+                style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>Paste</button>}
+            </div>
+            <button onClick={() => go("gpx")} style={{ ...btnStyle(TM.warn), minHeight: 52, width: "100%", marginTop: 8 }}>⬇ Download the file</button>
+            {err && <div style={{ color: TM.live, fontWeight: 700, fontSize: 14, marginTop: 6 }}>{err}</div>}
+            {got && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Strava opened in a new tab and saved the file (if it asks you to log in, log in and tap Download again). Now come back here:</div>}
+            <div style={{ fontWeight: 800, fontSize: 17, margin: "12px 0 6px" }}>2 · Add it here</div>
+            <button onClick={onPick} style={{ ...btnStyle(TM.warn), minHeight: 56, width: "100%" }}>📂 Add from a file</button>
+            <div style={{ ...TM_CAPTION, marginTop: 6 }}>Pick the file you just downloaded (iPhone: Files → Downloads). The distance, the day and the time come straight out of it.</div>
+          </div>
+        );
+      }
       const chSrcText = x => !x ? "Other" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
       const CH_KIND = { swim: { label: "Swim", icon: "🏊", colour: TM.swim }, bike: { label: "Bike", icon: "🚴", colour: TM.bike }, run: { label: "Run", icon: "🏃", colour: TM.run } };
@@ -4494,14 +4525,13 @@
                     style={{ ...btnStyle("#FC5200"), background: "#FC5200", color: "#FFFFFF", borderColor: "#FC5200", minHeight: 56 }}>Connect with Strava</button>
                 ))}
                 {CH_STRAVA_LIVE && !me.strava && <div style={TM_CAPTION}>Connect once and every run, ride and swim you save in Strava during the challenge is added for you. Or add each one from a file:</div>}
-                <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📂 Add from a file</button>
-                <div style={TM_CAPTION}>The file Strava exports for the activity (free Strava is fine). The distance, the day and the time come straight out of it.</div>
+                <StravaLinkHelper onPick={() => fileRef.current && fileRef.current.click()} />
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
-                  <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>How do I get that file from Strava?</summary>
+                  <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>On a computer instead?</summary>
                   <ol style={{ margin: "8px 0 0", paddingLeft: 22, fontSize: 15, lineHeight: 1.5 }}>
                     <li>Free Strava is all you need. Open <b>strava.com in a browser</b> — the Strava app itself can't export.</li>
                     <li>Open the activity and tap <b>⋯</b>.</li>
-                    <li>Outdoors with GPS: <b>Export GPX</b>. Pool swim, treadmill or indoor ride: <b>Export Original</b> — a GPX of an indoor workout holds no distance.</li>
+                    <li>Tap <b>Export Original</b> (works for every workout, pool and treadmill too).</li>
                     <li>Come back here, tap <b>Add from a file</b> and pick it.</li>
                   </ol>
                   {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>Can't get a file for a workout? Message the host — they can add it for you.</div>}
