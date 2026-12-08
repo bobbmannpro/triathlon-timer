@@ -4175,7 +4175,7 @@
         w.document.close();
       }
       function ChBar({ value, goal, colour, label, unit }) {
-        const pct = goal > 0 ? Math.min(1, (value + 10) / goal) : 0;
+        const pct = goal > 0 && value > 0 ? Math.min(1, (value + 10) / goal) : 0;   // empty at zero; 10 m of slack only once something is logged
         return (
           <div style={{ marginTop: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, fontWeight: 800 }}>
