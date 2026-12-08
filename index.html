@@ -3965,14 +3965,16 @@
       // Turns the recognised text into one workout, or says why it can't.
       function chParseShot(text, px, now = Date.now()) {
         const t = String(text || "").replace(/[|]/g, " "), low = t.toLowerCase();
-        const other = low.match(/garmin|connect iq|training effect|body battery|apple fitness|activity rings|nike run club|peloton|polar flow|coros|suunto|wahoo|zwift|fitbit|samsung health|google fit|mapmyrun|runkeeper|whoop/);
+        // Another app's own screen (not just its watch named as the recording device, which Strava shows).
+        const other = low.match(/garmin connect|connect iq|training effect|body battery|training readiness|apple fitness|activity rings|nike run club|peloton|polar flow|coros app|suunto app|wahoo app|zwift|fitbit|samsung health|google fit|mapmyrun|runkeeper|whoop/);
         if (other) return { error: `That looks like ${other[0].replace(/\b\w/g, ch => ch.toUpperCase())}, not Strava. Screenshot the workout in the Strava app.` };
-        const words = (low.match(/strava|kudos|relative effort|moving time|elevation gain|best efforts|achievements|segments|give kudos|matched activities|beacon/g) || []);
-        const isStrava = /strava/.test(low) || (px.orange > 0.0015 && new Set(words).size >= 2);
+        const words = (low.match(/strava|kudos|relative effort|moving time|elevation gain|best efforts|achievements|segments|add others|didn.t record|athlete intelligence|matched activities|beacon|avg pace|avg heart rate|subscription/g) || []);
+        // Strava's activity screen: its own wording (Moving Time, kudos, "With someone who didn't record?"…), and Strava orange or its name.
+        const isStrava = (/strava/.test(low) && new Set(words).size >= 1) || (new Set(words).size >= 3 && px.orange > 0.0008) || new Set(words).size >= 4;
         if (!isStrava) return { error: "That doesn't look like a Strava screenshot. Open the workout in the Strava app, screenshot it (with the distance and date showing) and try again." };
         // distance
         const num = v => parseFloat(String(v).replace(/,/g, ""));
-        let dm = t.match(/distance[^\d]{0,12}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/\b([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i);
+        let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i);
         if (!dm) return { error: "Couldn't find the distance. Make sure it's in the screenshot." };
         const PER = { mi: 1609.344, km: 1000, yd: 0.9144, m: 1 };
         const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
@@ -4005,11 +4007,22 @@
             if (wd) { const want = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[1].toLowerCase()); const d = new Date(today); while (d.getDay() !== want) d.setDate(d.getDate() - 1); at = d.getTime(); } }
         }
         if (!at) return { error: "Couldn't find the date. Make sure the date (or \"Today\") is in the screenshot." };
-        return { workouts: [{ m, sport, at: Math.min(at, now), dur }], dev: "Strava screenshot" };
+        // start time of day ("at 1:39 PM")
+        const st = t.match(/\bat\s+(\d{1,2}):(\d{2})\s*([ap])\.?m/i);
+        if (st) { const d = new Date(at); let h = +st[1] % 12; if (/p/i.test(st[3])) h += 12; d.setHours(h, +st[2], 0, 0); at = d.getTime(); }
+        if (!dur) return { error: "Couldn't find the Moving Time. Make sure it's in the screenshot." };
+        // Does it add up? Faster than the world's best is a misread or not real.
+        const mps = m / (dur / 1000), LIM = { run: [6.5, 0.6], bike: [17, 1.5], swim: [1.6, 0.25] }[sport];
+        const pace = sport === "bike" ? `${(mps * 2.23694).toFixed(1)} mph` : sport === "swim" ? `${Math.floor(91.44 / mps / 60)}:${String(Math.round(91.44 / mps % 60)).padStart(2, "0")} /100yd` : `${Math.floor(1609.344 / mps / 60)}:${String(Math.round(1609.344 / mps % 60)).padStart(2, "0")} /mi`;
+        if (mps > LIM[0]) return { error: `That works out to ${pace}, faster than any human ${sport === "bike" ? "rides" : sport === "swim" ? "swims" : "runs"} — check the screenshot shows the right distance and Moving Time.` };
+        if (mps < LIM[1]) return { error: `That works out to ${pace}, too slow for a ${sport === "bike" ? "ride" : sport} — check the screenshot.` };
+        return { workouts: [{ m, sport, at: Math.min(at, now), dur, pace }], dev: "Strava screenshot" };
       }
       async function chReadShot(file) {
         const [T, px] = await Promise.all([chOcr(), chShotPixels(file)]);
-        const r = await T.recognize(file, "eng");
+        // Strava's dark mode reads better flipped to dark-on-light, and bigger.
+        const prep = await (async () => { const url = URL.createObjectURL(file); try { const im = await chLoadImg(url); const k = Math.min(2, 1600 / im.width); const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); const g = cv.getContext("2d"); g.drawImage(im, 0, 0, cv.width, cv.height); const id = g.getImageData(0, 0, cv.width, cv.height), d = id.data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2]; const dark = sum / (d.length / 4) / 3 < 110; for (let i = 0; i < d.length; i += 4) { let y = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; if (dark) y = 255 - y; d[i] = d[i + 1] = d[i + 2] = y; } g.putImageData(id, 0, 0); return cv; } finally { URL.revokeObjectURL(url); } })();
+        const r = await T.recognize(prep, "eng");
         const out = chParseShot(r.data.text, px);
         const buf = await file.arrayBuffer();
         out.hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf))).slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
