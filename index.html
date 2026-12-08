@@ -3981,7 +3981,7 @@
               const acc = {}; row.finishedAt = null;
               for (const x of [...entries].sort((a, b) => a.at - b.at || (a.added || 0) - (b.added || 0))) {
                 acc[x.sport] = (acc[x.sport] || 0) + x.m;
-                if (parts.every(s => (acc[s] || 0) >= g(s))) { row.finishedAt = x.added || x.at; break; }
+                if (parts.every(s => (acc[s] || 0) >= g(s))) { row.finishedAt = x.added || x.at; row.finishedOn = x.at; break; }
               }
             }
           }
@@ -3996,6 +3996,42 @@
         return rows.map(r => ({ ...r, place: r.total > 0 ? rows.filter(x => x.total > r.total).length + 1 : null }));
       }
       // Bib: a printable card with the number big, for the fridge or the race belt.
+      // How a finisher got there: days from the first day of the challenge to the
+      // workout that completed it, how many workouts, and the time they add up to.
+      function chFinishFacts(c, row) {
+        const on = row.finishedOn || row.finishedAt || null;
+        const days = on && c.startAt ? Math.max(1, Math.floor((on - c.startAt) / 86400000) + 1) : null;
+        const timed = row.entries.filter(x => x.dur > 0);
+        const ms = timed.reduce((t, x) => t + x.dur, 0);
+        const h = Math.floor(ms / 3600000), m = Math.round(ms % 3600000 / 60000);
+        return { on, days, count: row.entries.length, time: ms ? (h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`) : "", allTimed: timed.length === row.entries.length };
+      }
+      const chLoadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+      // A host's logo for the certificate: shrunk to fit and kept on the challenge itself.
+      async function chShrinkLogo(file) {
+        const url = URL.createObjectURL(file);
+        try {
+          const im = await chLoadImg(url), k = Math.min(1, 400 / Math.max(im.width, im.height));
+          const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+          cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+          return cv.toDataURL("image/png");
+        } finally { URL.revokeObjectURL(url); }
+      }
+      // Every workout behind a finish, as a sheet to print or save as a PDF.
+      function chResultsHtml(c, row) {
+        const unit = c.unit || "mi", goal = chIsGoal(c), f = chFinishFacts(c, row), sports = chSportsOf(c);
+        const list = [...row.entries].sort((a, b) => a.at - b.at);
+        const tr = list.map((x, i) => `<tr><td>${i + 1}</td><td>${escHtml(new Date(x.at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}</td>${goal ? `<td>${escHtml(CH_KIND[x.sport] ? CH_KIND[x.sport].label : "")}</td>` : ""}<td class="n">${escHtml(chFmt(x.m, unit))}</td><td class="n">${escHtml(x.dur ? chDur(x.dur) : "")}</td><td>${escHtml(chSrcText(x))}</td></tr>`).join("");
+        const totals = goal ? sports.map(sp => `<div class="t"><b>${escHtml(CH_KIND[sp].label)}</b><span>${escHtml(chFmt(row.bySport[sp] || 0, unit))}</span></div>`).join("") : `<div class="t"><b>Total</b><span>${escHtml(chFmt(row.total, unit))}</span></div>`;
+        const line = [row.finished && f.days ? `Completed in ${f.days} ${f.days === 1 ? "day" : "days"} (${chDay(c.startAt)} – ${chDay(f.on)})` : "", `${f.count} ${f.count === 1 ? "workout" : "workouts"}`, f.time ? f.time + " of moving time" : ""].filter(Boolean).join(" · ");
+        return `<div class="sheet"><h1>${escHtml(c.name || "Challenge")}</h1><h2>${escHtml(row.name)} · Bib #${escHtml(row.bib)}${row.division && goal ? " · " + escHtml(row.division.name) : ""}</h2><p>${escHtml(line)}</p><div class="ts">${totals}</div><table><thead><tr><th>#</th><th>Day</th>${goal ? "<th>Sport</th>" : ""}<th class="n">Distance</th><th class="n">Time</th><th>From</th></tr></thead><tbody>${tr}</tbody></table><p class="f">timeathon.com</p></div>`;
+      }
+      const CH_RESULTS_CSS = `body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}.sheet{max-width:760px;margin:0 auto;padding:24px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px;font-weight:700}p{margin:6px 0 12px;font-size:14px}.ts{display:flex;gap:10px;margin:0 0 14px}.t{flex:1;border:2px solid #111;border-radius:6px;padding:8px 10px}.t b{display:block;font-size:12px;letter-spacing:1px;text-transform:uppercase}.t span{font-size:20px;font-weight:800}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ccc}th{border-bottom:2px solid #111;font-size:12px;letter-spacing:.8px;text-transform:uppercase}.n{text-align:right}.f{color:#666;font-size:12px;margin-top:16px}`;
+      function chPrintResults(c, row) {
+        const w = window.open("", "_blank"); if (!w) return;
+        w.document.write(`<!doctype html><title>${escHtml(row.name)} - results</title><style>@page{margin:0.5in}${CH_RESULTS_CSS}</style>${chResultsHtml(c, row)}<script>setTimeout(()=>print(),300)<\/script>`);
+        w.document.close();
+      }
       function drawChallengeBib(c, me) {
         const W = 1500, H = 1050, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
         const g = cv.getContext("2d"); const F = (w, px) => `${w} ${px}px Archivo, Arial, sans-serif`;
@@ -4020,20 +4056,28 @@
         const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#EFEDE8"); bg.addColorStop(0.55, "#FFFFFF"); bg.addColorStop(1, "#EFEDE8");
         g.fillStyle = bg; g.fillRect(0, 0, W, H);
         g.strokeStyle = TM.warn; g.lineWidth = 12; g.strokeRect(18, 18, W - 36, H - 36);
-        try { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = LOGO_B64; }); const h = 110, w = im.width * h / im.height; g.drawImage(im, (W - w) / 2, 70, w, h); } catch (_) {}
+        try {
+          const marks = [await chLoadImg(LOGO_B64)];
+          if (c.logo) { try { marks.push(await chLoadImg(c.logo)); } catch (_) {} }
+          const h = 110, gap = 70, ws = marks.map(im => Math.min(420, im.width * h / im.height));
+          let x = (W - ws.reduce((a, b) => a + b, 0) - gap * (marks.length - 1)) / 2;
+          marks.forEach((im, i) => { const hh = Math.min(h, ws[i] * im.height / im.width); g.drawImage(im, x, 70 + (h - hh) / 2, ws[i], hh); x += ws[i] + gap; });
+        } catch (_) {}
         center((c.name || "Challenge").toUpperCase(), 250, 800, 40, TM.inkMuted);
         center(`${chDay(c.startAt)} – ${chDay(c.endAt)}, ${new Date(c.endAt || Date.now()).getFullYear()}`, 300, 700, 30, TM.warn);
         if (chIsGoal(c)) {
           center(((row.division && row.division.name) || "Challenge").toUpperCase() + " · FINISHER", 410, 900, 50, TM.ink);
           center(row.name, 560, 900, 120, TM.ink);
-          center(`Bib #${row.bib}${row.finishedAt ? "  ·  finished " + chDay(row.finishedAt) : ""}`, 625, 800, 32, TM.warn);
+          const ff = chFinishFacts(c, row);
+          center(ff.days ? `COMPLETED IN ${ff.days} ${ff.days === 1 ? "DAY" : "DAYS"}  ·  ${chDay(c.startAt)} – ${chDay(ff.on)}` : `Bib #${row.bib}`, 625, 800, 34, TM.warn);
           const sp = chSportsOf(c);
           sp.forEach((s, i) => {
             const x = W / 2 + (i - (sp.length - 1) / 2) * 420;
             g.textAlign = "center"; g.fillStyle = CH_KIND[s].colour; g.font = F(800, 34); g.fillText(CH_KIND[s].label.toUpperCase(), x, 730);
             g.fillStyle = TM.ink; g.font = F(900, 70); g.fillText(chDist(row.bySport[s], c.unit).toFixed(1) + " " + (c.unit === "km" ? "km" : "mi"), x, 810);
           });
-          if (row.pledge) center(`“${(c.prompt || "I believe I can").replace(/[\s_.…]+$/, "")} ${row.pledge}”`, 920, 600, 32, TM.inkMuted);
+          center([`Bib #${row.bib}`, `${ff.count} ${ff.count === 1 ? "workout" : "workouts"}`, ff.time ? ff.time + " moving" : ""].filter(Boolean).join("  ·  "), 890, 700, 34, TM.inkMuted);
+          if (row.pledge) center(`“${(c.prompt || "I believe I can").replace(/[\s_.…]+$/, "")} ${row.pledge}”`, 980, 600, 32, TM.inkMuted);
         } else {
           const win = row.place === 1;
           center(win ? "🏆 CHALLENGE WINNER" : "CERTIFICATE OF ACHIEVEMENT", 410, 900, 54, TM.ink);
@@ -4405,6 +4449,7 @@
               <button onClick={async () => chPrintImage(await drawChallengeBib(c, me), `Bib ${me.bib}`)} style={{ ...btnStyle(TM.ink, true), minHeight: 42, flex: 1 }}>🖨 Print bib</button>
               {(goal ? me.finished : phase === "ended") && <button onClick={async () => chSaveOrShare(await drawChallengeCert(c, me, rows.filter(r => r.total > 0).length), `${me.name} - ${c.name || "Challenge"}`, true)}
                 style={{ ...btnStyle(TM.warn), minHeight: 42, flex: "1 1 100%" }}>🏅 My certificate</button>}
+              {me.entries.length > 0 && <button onClick={() => chPrintResults(c, me)} style={{ ...btnStyle(TM.ink, true), minHeight: 42, flex: "1 1 100%" }}>📋 My results sheet</button>}
               {goal && me.finished && <button onClick={async () => chSaveOrShare(await drawChallengeBadge(c, me), `${me.name} - finisher badge`, true)}
                 style={{ ...btnStyle(TM.ink), minHeight: 42, flex: "1 1 100%" }}>📣 Share my finisher badge</button>}
             </div>
@@ -4423,7 +4468,7 @@
                     <li>Outdoors with GPS: <b>Export GPX</b>. Pool swim, treadmill or indoor ride: <b>Export Original</b> — a GPX of an indoor workout holds no distance.</li>
                     <li>Come back here, tap <b>Add from a file</b> and pick it.</li>
                   </ol>
-                  <div style={{ ...TM_CAPTION, marginTop: 6 }}>Have a .fit or .tcx straight from Garmin, Wahoo or Zwift? That works too.{chFileOnly(c) ? " No file to be had? Type it in below and the host will check it." : ""}</div>
+                  {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>No file to be had? Type it in below and the host will check it.</div>}
                 </details>
                 <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>
                 {goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
@@ -4622,6 +4667,23 @@
               <div style={TM_CAPTION}>{chFileOnly(c)
                 ? "Counts by itself: a file exported from their watch or app (.fit / .tcx / .gpx), the Timeathon watch app, or an activity tracked live on their phone. A distance typed in by hand waits here for your OK."
                 : "A distance typed in by hand counts as soon as they add it, the same as a file or a tracked activity. Good for a friendly challenge; for one with a prize, ask for files."}</div>
+            </div>
+            <div style={{ ...rowStyle(), marginBottom: 12 }}>
+              <div style={TM_LABEL}>Certificate</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                {c.logo && <img src={c.logo} alt="Your logo" style={{ maxHeight: 60, maxWidth: 180, border: `1px solid ${TM.line}`, borderRadius: 4, background: "#FFFFFF" }} />}
+                <label style={{ ...btnStyle(TM.ink, true), minHeight: 44, display: "inline-flex", alignItems: "center", cursor: "pointer", fontSize: 15 }}>
+                  {c.logo ? "Change logo" : "+ Add your logo"}
+                  <input type="file" accept="image/*" style={{ display: "none" }} onChange={async ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
+                    try { const d = await chShrinkLogo(f); if (d.length > 250000) { setMsg("That logo is too detailed — try a simpler or smaller image."); return; } set("logo", d); } catch (_) { setMsg("Couldn't read that image."); } }} />
+                </label>
+                {c.logo && <button onClick={() => set("logo", null)} style={{ ...btnStyle(TM.live, true), minHeight: 44, fontSize: 15 }}>Remove</button>}
+                <button onClick={async () => chPrintImage(await drawChallengeCert(c, { name: "Sample Finisher", bib: 1, division: divs[0] || null, pledge: "", finished: true, finishedOn: (c.startAt || Date.now()) + 18 * 86400000,
+                    bySport: Object.fromEntries(sports.map(sp => [sp, (+((divs[0] || { goals: {} }).goals || {})[sp] || 0) * per])), total: 0, place: 1,
+                    entries: Array.from({ length: 23 }, () => ({ dur: 82 * 60000 })) }, 1), "Sample certificate")}
+                  style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 15 }}>Preview certificate</button>
+              </div>
+              <div style={TM_CAPTION}>Your logo sits beside Timeathon's on every finisher's certificate. A finisher's certificate shows how many days it took, their three totals, and how many workouts went into it.</div>
             </div>
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
               <div style={TM_LABEL}>Sign-up extras</div>
