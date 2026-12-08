@@ -3965,7 +3965,7 @@
         return (
           <div style={{ ...rowStyle(TM.warn), padding: "12px 12px" }}>
             <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>1 · Get the file from Strava</div>
-            <div style={{ ...TM_CAPTION, marginBottom: 8 }}>In the Strava app open the workout, tap <b>Share</b> → <b>Copy Link</b>, and paste it here.</div>
+            <div style={{ ...TM_CAPTION, marginBottom: 8 }}>In the Strava app open the workout, tap <b>Share</b> → <b>Copy Link</b>, and paste it here (the "Check out my run" words are fine). First time only, Strava may ask you to log in with a code it emails you.</div>
             <div style={{ display: "flex", gap: 6 }}>
               <input value={link} onChange={ev => { setLink(ev.target.value); setErr(""); setGot(null); }} placeholder="strava.com/activities/…" inputMode="url"
                 style={{ flex: 1, minWidth: 0, minHeight: 48, fontSize: 16, padding: "0 10px", border: `2px solid ${TM.ink}`, borderRadius: 6 }} />
@@ -3975,7 +3975,7 @@
             <button onClick={go} style={{ ...btnStyle(TM.warn), minHeight: 52, width: "100%", marginTop: 8 }}>⬇ Download the file</button>
             {err && <div style={{ color: TM.live, fontWeight: 700, fontSize: 14, marginTop: 6 }}>{err}</div>}
             {got === "wait" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Finding the workout…</div>}
-            {got === "ok" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Strava opened in a new tab and saved the file (if it asks you to log in, log in and tap Download again). Now come back here:</div>}
+            {got === "ok" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Strava saves the file to your Downloads. <b>First time only:</b> Strava may ask you to log in (it emails you a code) and then jump to the Strava app. If so, come back here and tap Download again — it works from then on. Now:</div>}
             <div style={{ fontWeight: 800, fontSize: 17, margin: "12px 0 6px" }}>2 · Add it here</div>
             <button onClick={onPick} style={{ ...btnStyle(TM.warn), minHeight: 56, width: "100%" }}>📂 Add from a file</button>
             <div style={{ ...TM_CAPTION, marginTop: 6 }}>Pick the file you just downloaded (iPhone: Files → Downloads). The distance, the day and the time come straight out of it.</div>
