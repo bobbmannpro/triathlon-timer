@@ -3919,7 +3919,7 @@
       // added twice. pend marks one typed in by hand while the host is vetting:
       // it doesn't count towards anything until they clear it.
       const CH_SOURCES = [["garmin", "Garmin"], ["apple", "Apple Watch"], ["wear", "Samsung / Wear OS"], ["phoneapp", "Phone app (Strava, Nike…)"], ["treadmill", "Treadmill / indoor"], ["pool", "Pool / lap count"], ["other", "Other"]];
-      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app" };
+      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava" };
       // What an activity is backed by. A file exported from the athlete's own
       // platform, this phone's GPS or the Timeathon watch app is proof in itself;
       // a figure typed in by hand is their word for it, which a host running a
@@ -3931,7 +3931,8 @@
       // Strava API app) and emailing the certificate + results on finishing.
       const CH_STRAVA_LIVE = false;
       const CH_EMAIL_LIVE = false;
-      const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch");
+      const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch" || x.src === "strava");
+      const stravaCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
       const chFileOnly = c => !!c && c.proof === "file";
       const chSrcText = x => !x ? "Other" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
@@ -3970,7 +3971,7 @@
           const entries = all.filter(x => !x.pend), pending = all.filter(x => x.pend);
           const bySport = {}; sports.forEach(s => { bySport[s] = 0; });
           entries.forEach(x => { if (bySport[x.sport] != null) bySport[x.sport] += x.m; });
-          const row = { uid, name: e.name, bib: e.bib, at: e.at || 0, entries, pending, bySport, pledge: e.pledge || "", total: entries.reduce((s, x) => s + x.m, 0),
+          const row = { uid, name: e.name, bib: e.bib, at: e.at || 0, entries, pending, bySport, pledge: e.pledge || "", strava: e.strava || null, total: entries.reduce((s, x) => s + x.m, 0),
                         live: e.live && now - (e.live.t || 0) < 90000 ? e.live : null };
           if (goal) {
             const div = divs.find(d => d.id === e.division) || divs[0] || { goals: {} };
@@ -4061,9 +4062,11 @@
         g.fillStyle = bg; g.fillRect(0, 0, W, H);
         g.strokeStyle = TM.warn; g.lineWidth = 12; g.strokeRect(18, 18, W - 36, H - 36);
         try {
-          const marks = [await chLoadImg(LOGO_B64)];
-          if (c.logo) { try { marks.push(await chLoadImg(c.logo)); } catch (_) {} }
-          const h = 110, gap = 70, ws = marks.map(im => Math.min(420, im.width * h / im.height));
+          // The host's own logo stands alone, centred; Timeathon's only when they haven't added one.
+          let mark = null;
+          if (c.logo) { try { mark = await chLoadImg(c.logo); } catch (_) {} }
+          const marks = [mark || await chLoadImg(LOGO_B64)];
+          const h = 115, gap = 70, ws = marks.map(im => Math.min(mark ? 620 : 420, im.width * h / im.height));
           let x = (W - ws.reduce((a, b) => a + b, 0) - gap * (marks.length - 1)) / 2;
           marks.forEach((im, i) => { const hh = Math.min(h, ws[i] * im.height / im.width); g.drawImage(im, x, 70 + (h - hh) / 2, ws[i], hh); x += ws[i] + gap; });
         } catch (_) {}
@@ -4477,6 +4480,20 @@
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
                 <input ref={fileRef} type="file" accept={ACT_ACCEPT} style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f); }} />
+                {CH_STRAVA_LIVE && (me.strava ? (
+                  <div style={{ ...rowStyle(), padding: "10px 12px", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div style={{ flex: "1 1 160px", fontWeight: 800, fontSize: 15 }}>✓ Strava connected{me.strava.name ? " · " + me.strava.name : ""}
+                      <div style={{ ...TM_CAPTION, fontWeight: 400 }}>Runs, rides and swims you save in Strava come in by themselves.</div></div>
+                    <button onClick={async () => { setMsg("Checking Strava…"); try { const r = await stravaCall("stravaSync", { code }); setMsg(r.added ? `✓ Added ${r.added} from Strava` : "✓ Up to date with Strava"); } catch (er) { setMsg("Strava: " + er.message); } }}
+                      style={{ ...btnStyle(TM.ink, true), minHeight: 42, fontSize: 15 }}>Sync now</button>
+                    <button onClick={async () => { if (!confirm("Stop bringing in workouts from Strava? What's already here stays.")) return; try { await stravaCall("stravaDisconnect", {}); setMsg("Strava disconnected."); } catch (er) { setMsg("Strava: " + er.message); } }}
+                      style={{ ...btnStyle(TM.live, true), minHeight: 42, fontSize: 15 }}>Disconnect</button>
+                  </div>
+                ) : (
+                  <button onClick={async () => { setMsg("Opening Strava…"); try { const r = await stravaCall("stravaConnectUrl", { code }); if (r.linked) setMsg(`✓ Strava connected${r.added ? ` · added ${r.added}` : ""}`); else location.href = r.url; } catch (er) { setMsg("Strava: " + er.message); } }}
+                    style={{ ...btnStyle("#FC5200"), background: "#FC5200", color: "#FFFFFF", borderColor: "#FC5200", minHeight: 56 }}>Connect with Strava</button>
+                ))}
+                {CH_STRAVA_LIVE && !me.strava && <div style={TM_CAPTION}>Connect once and every run, ride and swim you save in Strava during the challenge is added for you. Or add each one from a file:</div>}
                 <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📂 Add from a file</button>
                 <div style={TM_CAPTION}>The file Strava exports for the activity (free Strava is fine). The distance, the day and the time come straight out of it.</div>
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
@@ -4701,7 +4718,7 @@
                     entries: Array.from({ length: 23 }, () => ({ dur: 82 * 60000 })) }, 1), "Sample certificate")}
                   style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 15 }}>Preview certificate</button>
               </div>
-              <div style={TM_CAPTION}>Your logo sits beside Timeathon's on every finisher's certificate. A finisher's certificate shows how many days it took, their three totals, and how many workouts went into it.</div>
+              <div style={TM_CAPTION}>Your logo goes at the top of every finisher's certificate, on its own and centred (Timeathon's logo is used only if you don't add one). A finisher's certificate shows how many days it took, their three totals, and how many workouts went into it.</div>
             </div>
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
               <div style={TM_LABEL}>Sign-up extras</div>
