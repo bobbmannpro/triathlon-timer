@@ -227,7 +227,7 @@
     "challenges": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() ? (newData.child('hostUid').val() === auth.uid && ((auth.uid === 'nfH10ASvHbZkazkXMkEIoo8IbGY2' || auth.uid === 'yomrf3PDWoRGMsAZJudT7Y4LuYE3') || auth.uid === 'zaZlSgcfROeSKUwgFz2Qwsu0WVg2' || (root.child('hostAccess').child(auth.uid).exists() && (!root.child('hostAccess').child(auth.uid).child('until').exists() || root.child('hostAccess').child(auth.uid).child('until').val() > now)))) : data.child('hostUid').val() === auth.uid)",
+        ".write": "auth != null && (!data.exists() ? (newData.child('hostUid').val() === auth.uid && ((auth.uid === 'nfH10ASvHbZkazkXMkEIoo8IbGY2' || auth.uid === 'yomrf3PDWoRGMsAZJudT7Y4LuYE3') || auth.uid === 'zaZlSgcfROeSKUwgFz2Qwsu0WVg2' || (root.child('hostAccess').child(auth.uid).exists() && (!root.child('hostAccess').child(auth.uid).child('until').exists() || root.child('hostAccess').child(auth.uid).child('until').val() > now)))) : (data.child('hostUid').val() === auth.uid || (data.child('coHosts').child(auth.uid).exists() && newData.child('hostUid').val() === data.child('hostUid').val())))",
         "nextBib": {
           ".write": "auth != null && root.child('challenges').child($code).child('status').val() === 'open' && now < root.child('challenges').child($code).child('endAt').val()",
           ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
@@ -246,7 +246,20 @@
               ".write": "auth != null && auth.uid === $uid"
             }
           }
+        },
+        "coHosts": {
+          "$uid": {
+            ".write": "auth != null && (root.child('challenges').child($code).child('hostUid').val() === auth.uid || (auth.uid === $uid && !data.exists() && newData.child('k').isString() && newData.child('k').val() === root.child('challengeKeys').child($code).val()))",
+            ".validate": "newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length <= 80"
+          }
         }
+      }
+    },
+    "challengeKeys": {
+      "$code": {
+        ".read": "auth != null && root.child('challenges').child($code).child('hostUid').val() === auth.uid",
+        ".write": "auth != null && (root.child('challenges').child($code).child('hostUid').val() === auth.uid || (!newData.exists() && root.child('challenges').child($code).child('coHosts').child(auth.uid).exists()))",
+        ".validate": "newData.isString() && newData.val().length >= 16 && newData.val().length <= 64"
       }
     }
   }

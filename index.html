@@ -4338,6 +4338,22 @@
               status: Date.now() >= (c.startAt || 0) ? "live" : "registration", updatedAt: Date.now(), startsAt: c.startAt || null, liveAt: c.startAt || null, endsAt: c.endAt }).catch(() => {});
           } else rtdb.ref("raceDirectory/" + code).once("value").then(sn => { if (sn.exists()) sn.ref.remove().catch(() => {}); }).catch(() => {});
         }, [dirKey]);
+        // Co-host invite link (?challenge=CODE&cohost=KEY): adds this account as a co-host
+        // of this challenge only. The key is single-use: it is removed once accepted.
+        const coDone = React.useRef(false);
+        React.useEffect(() => {
+          if (coDone.current || !c || !currentUser) return;
+          const k = new URLSearchParams(location.search).get("cohost");
+          if (!k) return;
+          coDone.current = true;
+          const clean = () => { try { const u = new URL(location.href); u.searchParams.delete("cohost"); history.replaceState(null, "", u.toString()); } catch (_) {} };
+          if (c.hostUid === currentUser.uid || (c.coHosts && c.coHosts[currentUser.uid])) { clean(); return; }
+          const nm = (userProfile && (userProfile.displayName || [userProfile.firstName, userProfile.lastName].filter(Boolean).join(" "))) || currentUser.displayName || currentUser.email || "Co-host";
+          ref.child("coHosts/" + currentUser.uid).set({ name: nm, email: currentUser.email || "", k, at: Date.now() })
+            .then(() => rtdb.ref("challengeKeys/" + code).remove().catch(() => {}))
+            .then(() => { clean(); setMsg("You are now a co-host of " + (c.name || "this challenge") + "."); })
+            .catch(() => { clean(); setMsg("That co-host link has already been used or has expired. Ask the host for a new one."); });
+        }, [!!c, currentUser && currentUser.uid]);
         // Opened from "Track my run" / "Add a run" on the home screen: do that once it's loaded.
         const actionDone = React.useRef(false);
         const meNow = c && currentUser && c.entrants && c.entrants[currentUser.uid];
@@ -4366,7 +4382,8 @@
         const phase = hostTest ? "on" : realPhase;
         const rows = chStandings(c);
         const me = currentUser ? rows.find(r => r.uid === currentUser.uid) : null;
-        const isHost = !!currentUser && c.hostUid === currentUser.uid && !viewer;
+        const isOwner = !!currentUser && c.hostUid === currentUser.uid;
+        const isHost = !!currentUser && ((isOwner && !viewer) || !!(c.coHosts && c.coHosts[currentUser.uid]));
         const inputS = { minHeight: 44, fontSize: 16, padding: "0 10px", border: `2px solid ${TM.line}`, borderRadius: 6, background: "#FFFFFF", color: TM.ink };
         const set = (path, val) => ref.child(path).set(val).catch(e => setMsg("Couldn't save: " + e.message));
         const winner = !goal && phase === "ended" ? rows.find(r => r.place === 1) : null;
@@ -4882,6 +4899,22 @@
               </div>
               <div style={TM_CAPTION}>Your logo goes at the top of every finisher's certificate, on its own and centred (Timeathon's logo is used only if you don't add one). A finisher's certificate shows how many days it took, their three totals, and how many workouts went into it.</div>
             </div>
+            {isOwner && <div style={{ ...rowStyle(), marginBottom: 12 }}>
+              <div style={TM_LABEL}>Co-hosts</div>
+              {Object.entries(c.coHosts || {}).map(([uid, h]) => (
+                <div key={uid} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${TM.line}` }}>
+                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800 }}>{h.name}</div><div style={{ ...TM_CAPTION, overflow: "hidden", textOverflow: "ellipsis" }}>{h.email}</div></div>
+                  <button onClick={() => { if (confirm("Remove " + h.name + " as a co-host?")) set("coHosts/" + uid, null); }} style={{ ...btnStyle(TM.live, true), minHeight: 40, fontSize: 14 }}>Remove</button>
+                </div>
+              ))}
+              <button onClick={async () => {
+                  const k = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
+                  try { await rtdb.ref("challengeKeys/" + code).set(k); } catch (e) { setMsg("Couldn't make the link: " + e.message); return; }
+                  const link = location.origin + location.pathname + "?challenge=" + encodeURIComponent(code) + "&cohost=" + k;
+                  try { await navigator.clipboard.writeText(link); setMsg("Co-host link copied. Send it to your co-host; it works once."); } catch (_) { prompt("Copy this co-host link:", link); }
+                }} style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 15, marginTop: 8 }}>🔗 Copy a co-host invite link</button>
+              <div style={TM_CAPTION}>A co-host can change this challenge's setup, logo and entrants, the same as you, but can't host other events. They open the link while signed in. Each link works once.</div>
+            </div>}
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
               <div style={TM_LABEL}>Sign-up extras</div>
               <label style={{ fontSize: 14, fontWeight: 700 }}>Pledge question (optional)</label>
@@ -5035,6 +5068,7 @@
         const [authBirthday, setAuthBirthday] = useState("");
         const [authGender, setAuthGender] = useState("");
         const [authRole, setAuthRole] = useState("athlete");
+        const [needProfile, setNeedProfile] = useState(false);
         const [authError, setAuthError] = useState("");
         const [authWorking, setAuthWorking] = useState(false);
         const [userProfile, setUserProfile] = useState(null);
@@ -7061,6 +7095,11 @@
                   lsSet("tri-user-profile", JSON.stringify(data.profile));
                   const role = data.profile.role || "athlete";
                   if (!roleFreshRef.current) setView(role === "host" ? "myraces" : role === "spectator" || role === "timer" ? "spectate" : "join");
+                } else if (!(user.providerData || []).some(p => p.providerId === "password")) {
+                  // New Google / Apple account: ask for the rest of the profile.
+                  const parts = (user.displayName || "").trim().split(/\s+/);
+                  setAuthFirstName(parts[0] || ""); setAuthLastName(parts.slice(1).join(" "));
+                  setNeedProfile(true);
                 } else {
                   try { const c = localStorage.getItem("tri-user-profile"); if (c) { const p = JSON.parse(c); setUserProfile(p); setEditProfile({ firstName: p.firstName || "", lastName: p.lastName || "", birthday: p.birthday || "", gender: p.gender || "", role: p.role || "athlete" }); const role = p.role || "athlete"; if (!roleFreshRef.current) setView(role === "host" ? "myraces" : role === "spectator" || role === "timer" ? "spectate" : "join"); } } catch(_) {}
                 }
@@ -7270,6 +7309,38 @@
           } catch(e) { setAuthError(friendlyAuthError(e.code)); }
           setAuthWorking(false);
         }
+        // Google / Apple: a popup (a redirect if the browser blocks popups). A first-time
+        // account has no profile yet, so the "Finish your profile" screen asks for it.
+        // Apple sign-in stays hidden until the Apple Developer Services ID and key are added in the Firebase console.
+        const APPLE_SIGNIN = false;
+        function socialProvider(kind) {
+          if (kind === "google") { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; }
+          const p = new firebase.auth.OAuthProvider("apple.com"); p.addScope("email"); p.addScope("name"); return p;
+        }
+        async function authSocial(kind) {
+          setAuthError(""); setAuthWorking(true);
+          try { await auth.signInWithPopup(socialProvider(kind)); }
+          catch (e) {
+            if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) { try { await auth.signInWithRedirect(socialProvider(kind)); return; } catch (e2) { e = e2; } }
+            if (!(e && (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request"))) setAuthError(friendlyAuthError(e && e.code));
+          }
+          setAuthWorking(false);
+        }
+        async function authFinishProfile() {
+          const u = auth.currentUser; if (!u) return;
+          if (!authFirstName.trim() || !authLastName.trim()) { setAuthError("Please enter your first and last name."); return; }
+          if (!authGender && !isSpectator) { setAuthError("Please select your gender."); return; }
+          setAuthError(""); setAuthWorking(true);
+          try {
+            const displayName = `${authFirstName.trim()} ${authLastName.trim()}`;
+            if (!u.displayName) await u.updateProfile({ displayName }).catch(() => {});
+            const profile = { firstName: authFirstName.trim(), lastName: authLastName.trim(), displayName, email: u.email || "", birthday: authBirthday, gender: authGender, role: authRole, createdAt: new Date().toISOString(), ...(chOnly && authRole !== "host" ? { challengeOnly: chOnly } : {}) };
+            await rtdb.ref("users/" + u.uid + "/profile").set(profile);
+            lsSet("tri-user-profile", JSON.stringify(profile));
+            setUserProfile(profile); setNeedProfile(false);
+          } catch (e) { setAuthError("Couldn't save: " + ((e && e.message) || "try again")); }
+          setAuthWorking(false);
+        }
         async function authResetPassword() {
           if (!authEmail) { setAuthError("Enter your email first."); return; }
           setAuthWorking(true);
@@ -7281,7 +7352,7 @@
           if (liveRaceUnsubRef.current) { liveRaceUnsubRef.current.ref.off("value", liveRaceUnsubRef.current.fn); liveRaceUnsubRef.current = null; }
           stopRegListener();
           auth.signOut();
-          setSavedRaces([]); setSavedAthletes([]); setUserProfile(null); setLiveRace(null); setSpectatorCode("");
+          setSavedRaces([]); setSavedAthletes([]); setUserProfile(null); setNeedProfile(false); setLiveRace(null); setSpectatorCode("");
           setJoinedRaces({}); setJoinRace(null); setJoinCode("");
           setRegistrationCode(null); setRegistrationOpen(false);
           localStorage.removeItem("tri-active-live"); localStorage.removeItem("tri-active-join");
@@ -7308,7 +7379,10 @@
           setDeleteStep(2); setPrivacyMsg("");
           try {
             // Firebase only deletes an account that signed in recently, so confirm the password first.
-            await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, deletePw));
+            const viaPw = (u.providerData || []).some(p => p.providerId === "password");
+            const soc = (u.providerData || []).find(p => p.providerId === "google.com" || p.providerId === "apple.com");
+            if (viaPw) await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, deletePw));
+            else if (soc) await u.reauthenticateWithPopup(socialProvider(soc.providerId === "google.com" ? "google" : "apple"));
             const uid = u.uid;
             const codes = Object.keys(joinedRaces || {});
             // Their sign-ups and contact details on races they joined, then everything under their account.
@@ -7744,6 +7818,9 @@
           liveRaceUnsubRef.current = { ref, fn };
         }
         function friendlyAuthError(code) {
+          if (code === "auth/account-exists-with-different-credential") return "That email already has a Timeathon account with a different sign-in. Use the way you signed in before (for example email and password).";
+          if (code === "auth/operation-not-allowed") return "That sign-in option isn't switched on yet. Use email for now.";
+          if (code === "auth/unauthorized-domain") return "Sign-in isn't set up for this web address yet.";
           const map = { "auth/invalid-email": "Invalid email address.", "auth/user-not-found": "No account with that email.", "auth/wrong-password": "Incorrect password.", "auth/email-already-in-use": "An account with that email already exists.", "auth/weak-password": "Password must be at least 6 characters.", "auth/invalid-credential": "Incorrect email or password." };
           return map[code] || "Something went wrong. Please try again.";
         }
@@ -12021,6 +12098,7 @@
         const [spectatorWantsLogin, setSpectatorWantsLogin] = useState(false);
         const profileRole = userProfile?.role === "participant" ? "athlete" : userProfile?.role === "timer" ? "spectator" : (userProfile?.role || null);
         const signedIn = !!currentUser && !currentUser.isAnonymous;
+        const pwUser = !!currentUser && (currentUser.providerData || []).some(p => p.providerId === "password");
         const effectiveRole = chosenRole || (signedIn ? profileRole : null);
         const isHost      = effectiveRole === "host";
         const isOwner = !!currentUser && OWNER_UIDS.includes(currentUser.uid);
@@ -12965,6 +13043,35 @@ Start a new race anyway?`)) return;
 
         // ── Sign in / create account — hosts and athletes only ──────────────────
         // Spectators skip this entirely unless they ask to sign in.
+        if (signedIn && needProfile) {
+          const inp = { width: "100%", background: "#FFFFFF", border: `2px solid ${TM.line}`, borderRadius: 6, padding: "10px 14px", color: TM.ink, outline: "none", minHeight: 46, fontSize: 16 };
+          return (
+            <div style={{ minHeight: "100vh", background: TM.bg, color: TM.ink }}>
+              <div style={{ background: TM.ink, color: "#FFFFFF", padding: "22px 16px 22px" }}>
+                <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1.2, textTransform: "uppercase" }}>Almost there</div>
+                <h1 style={{ ...TM_DISPLAY, color: "#FFFFFF", marginTop: 4 }}>Finish your profile</h1>
+              </div>
+              <form onSubmit={e => { e.preventDefault(); authFinishProfile(); }} style={{ maxWidth: 440, margin: "0 auto", padding: "22px 20px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
+                <div style={TM_CAPTION}>Signed in as {currentUser.email || "your account"}. Your name goes on your bib and certificate.</div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <div style={{ flex: 1 }}><label htmlFor="fp-first" style={TM_LABEL}>First name</label><input id="fp-first" value={authFirstName} onChange={e => setAuthFirstName(e.target.value)} autoComplete="given-name" style={inp} /></div>
+                  <div style={{ flex: 1 }}><label htmlFor="fp-last" style={TM_LABEL}>Last name</label><input id="fp-last" value={authLastName} onChange={e => setAuthLastName(e.target.value)} autoComplete="family-name" style={inp} /></div>
+                </div>
+                {!isSpectator && <div style={{ display: "flex", gap: 10 }}>
+                  <div style={{ flex: 1 }}><label htmlFor="fp-bday" style={TM_LABEL}>Birthday</label><input id="fp-bday" type="date" value={authBirthday} onChange={e => setAuthBirthday(e.target.value)} style={inp} /></div>
+                  <div style={{ flex: 1 }}><label htmlFor="fp-gender" style={TM_LABEL}>Gender</label>
+                    <select id="fp-gender" value={authGender} onChange={e => setAuthGender(e.target.value)} style={{ ...inp, cursor: "pointer" }}>
+                      <option value="">Select…</option><option value="Male">Male</option><option value="Female">Female</option><option value="Non-binary">Non-binary</option><option value="Prefer not to say">Prefer not to say</option>
+                    </select></div>
+                </div>}
+                {authError && <div role="alert" style={{ fontSize: 16, fontWeight: 600, background: TM.bgAlt, borderLeft: `8px solid ${TM.live}`, padding: "10px 14px" }}>{authError}</div>}
+                <button type="submit" disabled={authWorking} style={{ ...btnStyle(TM.ink), width: "100%", opacity: authWorking ? 0.7 : 1 }}>{authWorking ? "Please wait…" : "Continue →"}</button>
+                <p style={{ margin: 0, fontSize: 15, color: TM.inkMuted, textAlign: "center" }}>By continuing you agree to the <a href="privacy.html" target="_blank" rel="noopener" style={{ color: TM.ink, fontWeight: 700 }}>Privacy Policy</a>.</p>
+                <button type="button" onClick={() => { setNeedProfile(false); authSignOut(); }} style={{ background: "none", border: "none", color: TM.ink, fontSize: 16, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>Cancel and sign out</button>
+              </form>
+            </div>
+          );
+        }
         const needsLogin = !signedIn && (chLocked || effectiveRole !== "spectator" || spectatorWantsLogin);
         if (needsLogin) {
           const roleColour = isHost ? TM.swim : isAthlete ? TM.bike : TM.run;
@@ -12996,6 +13103,21 @@ Start a new race anyway?`)) return;
                       onClick={() => { setAuthMode(mode); setAuthError(""); }}
                       style={segStyle(authMode === mode)}>{label}</button>
                   ))}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 18 }}>
+                  <button type="button" disabled={authWorking} onClick={() => authSocial("google")}
+                    style={{ minHeight: 50, borderRadius: 6, border: `2px solid ${TM.line}`, background: "#FFFFFF", color: "#1F1F1F", fontSize: 17, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+                    Continue with Google
+                  </button>
+                  {APPLE_SIGNIN && <button type="button" disabled={authWorking} onClick={() => authSocial("apple")}
+                    style={{ minHeight: 50, borderRadius: 6, border: "2px solid #000000", background: "#000000", color: "#FFFFFF", fontSize: 17, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                    <svg width="18" height="20" viewBox="0 0 814 1000" aria-hidden="true"><path fill="#FFFFFF" d="M788 341c-6 4-108 62-108 190 0 149 131 201 135 203-1 3-21 72-69 142-43 62-88 123-155 123s-85-39-162-39c-76 0-103 40-165 40s-105-57-155-127C51 791 4 662 4 540c0-196 127-300 253-300 66 0 122 44 164 44 40 0 102-46 178-46 29 0 133 3 201 103zM554 158c31-37 53-88 53-139 0-7-1-14-2-20-50 2-110 34-146 76-28 32-55 83-55 135 0 8 1 16 2 18 3 1 9 2 14 2 45 0 102-30 134-72z"/></svg>
+                    Continue with Apple
+                  </button>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, color: TM.inkMuted, fontSize: 15, fontWeight: 700, marginTop: 4 }}>
+                    <div style={{ flex: 1, height: 2, background: TM.line }} />or use email<div style={{ flex: 1, height: 2, background: TM.line }} />
+                  </div>
                 </div>
                 <form onSubmit={e => { e.preventDefault(); submit(); }} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                   {authMode === "signup" && (<>
@@ -15870,10 +15992,11 @@ Start a new race anyway?`)) return;
                       <div role="alertdialog" aria-label="Delete account" style={{ marginTop: 12, borderLeft: `6px solid ${TM.live}`, paddingLeft: 12 }}>
                         <div style={{ fontSize: 15, fontWeight: 800 }}>Delete your account for good?</div>
                         <div style={TM_CAPTION}>This removes your profile, saved races, results, athlete list and sign-ups. Races you already hosted stay visible to their families. It can't be undone.</div>
-                        <input type="password" value={deletePw} onChange={e => setDeletePw(e.target.value)} placeholder="Your password" autoComplete="current-password"
-                          style={{ width: "100%", minHeight: 44, fontSize: 16, padding: "0 12px", border: "2px solid #C9C5BC", borderRadius: 6, marginTop: 8 }} />
+                        {pwUser && <input type="password" value={deletePw} onChange={e => setDeletePw(e.target.value)} placeholder="Your password" autoComplete="current-password"
+                          style={{ width: "100%", minHeight: 44, fontSize: 16, padding: "0 12px", border: "2px solid #C9C5BC", borderRadius: 6, marginTop: 8 }} />}
+                        {!pwUser && <div style={TM_CAPTION}>You will be asked to confirm with Google or Apple first.</div>}
                         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                          <button disabled={!deletePw || deleteStep === 2} onClick={deleteMyAccount} style={{ ...btnStyle(TM.live), minHeight: 44, flex: 1, opacity: !deletePw || deleteStep === 2 ? 0.6 : 1 }}>{deleteStep === 2 ? "Deleting…" : "Yes, delete everything"}</button>
+                          <button disabled={(pwUser && !deletePw) || deleteStep === 2} onClick={deleteMyAccount} style={{ ...btnStyle(TM.live), minHeight: 44, flex: 1, opacity: (pwUser && !deletePw) || deleteStep === 2 ? 0.6 : 1 }}>{deleteStep === 2 ? "Deleting…" : "Yes, delete everything"}</button>
                           <button onClick={() => { setDeleteStep(0); setDeletePw(""); }} style={{ ...btnStyle(TM.ink, true), minHeight: 44, flex: 1 }}>Keep my account</button>
                         </div>
                       </div>
