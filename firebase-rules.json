@@ -238,8 +238,8 @@
             ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('bib').isNumber())",
             "entries": {
               "$id": {
-                ".write": "now >= root.child('challenges').child($code).child('startAt').val() && now <= root.child('challenges').child($code).child('endAt').val() && ((auth != null && auth.uid === $uid) || (!data.exists() && newData.child('tok').exists() && root.child('watchTokens').child(newData.child('tok').val() + '').child('uid').val() === $uid && root.child('watchTokens').child(newData.child('tok').val() + '').child('challenge').val() === $code))",
-                ".validate": "!newData.exists() || (newData.child('m').isNumber() && newData.child('m').val() > 0 && newData.child('m').val() <= 200000 && newData.child('at').isNumber() && newData.child('at').val() >= root.child('challenges').child($code).child('startAt').val() - 86400000 && newData.child('at').val() <= now + 60000)"
+                ".write": "((auth != null && auth.uid === $uid && auth.uid === root.child('challenges').child($code).child('hostUid').val()) && now <= root.child('challenges').child($code).child('endAt').val()) || (now >= root.child('challenges').child($code).child('startAt').val() && now <= root.child('challenges').child($code).child('endAt').val() && ((auth != null && auth.uid === $uid) || (!data.exists() && newData.child('tok').exists() && root.child('watchTokens').child(newData.child('tok').val() + '').child('uid').val() === $uid && root.child('watchTokens').child(newData.child('tok').val() + '').child('challenge').val() === $code)))",
+                ".validate": "!newData.exists() || (newData.child('m').isNumber() && newData.child('m').val() > 0 && newData.child('m').val() <= 200000 && newData.child('at').isNumber() && (newData.child('at').val() >= root.child('challenges').child($code).child('startAt').val() - 86400000 || (auth != null && auth.uid === $uid && auth.uid === root.child('challenges').child($code).child('hostUid').val())) && newData.child('at').val() <= now + 60000)"
               }
             },
             "live": {

@@ -4238,7 +4238,11 @@
         const now = Date.now();
         const unit = c.unit || "mi", per = chPerUnit(unit);
         const goal = chIsGoal(c), sports = chSportsOf(c), divs = chDivs(c);
-        const phase = !c.startAt || !c.endAt ? "unset" : now < c.startAt ? "before" : now > c.endAt ? "ended" : "on";
+        const realPhase = !c.startAt || !c.endAt ? "unset" : now < c.startAt ? "before" : now > c.endAt ? "ended" : "on";
+        // Host test: before the start, the host can try adding workouts on their own bib
+        // (any date). Only the host's own entries; delete the test bib before launch.
+        const hostTest = realPhase === "before" && !!currentUser && c.hostUid === currentUser.uid && !!me;
+        const phase = hostTest ? "on" : realPhase;
         const rows = chStandings(c);
         const me = currentUser ? rows.find(r => r.uid === currentUser.uid) : null;
         const isHost = !!currentUser && c.hostUid === currentUser.uid && !viewer;
@@ -4287,7 +4291,8 @@
             // the same workout exported from two apps: same start, same distance
             const twice = mine.some(x => Math.abs((x.at || 0) - at) < 120000 && Math.abs((x.m || 0) - w.m) < 50);
             return { ...w, key: i, at, sport: w.sport || (goal ? "" : "run"), use: !twice, twice,
-                     bad: at < c.startAt ? "it's from before the challenge started"
+                     bad: hostTest ? (w.m > 200000 ? "one activity can't be over 200 km" : "")
+                        : at < c.startAt ? "it's from before the challenge started"
                         : at > c.endAt ? "it's after the challenge ended"
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
           });
@@ -4509,6 +4514,7 @@
 
             {phase === "on" && !run && !entry && !imp && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+                {hostTest && <div style={{ ...rowStyle(TM.live), padding: "10px 12px", fontWeight: 700, fontSize: 15 }}>Host test — the challenge hasn't started, so only you can add workouts, of any date, to your own bib. Delete your test bib before sending the link out.</div>}
                 <input ref={fileRef} type="file" accept={ACT_ACCEPT} style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f); }} />
                 {CH_STRAVA_LIVE && (me.strava ? (
