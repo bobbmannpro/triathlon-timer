@@ -4012,10 +4012,9 @@
         if (st) { const d = new Date(at); let h = +st[1] % 12; if (/p/i.test(st[3])) h += 12; d.setHours(h, +st[2], 0, 0); at = d.getTime(); }
         if (!dur) return { error: "Couldn't find the Moving Time. Make sure it's in the screenshot." };
         // Does it add up? Faster than the world's best is a misread or not real.
-        const mps = m / (dur / 1000), LIM = { run: [6.5, 0.6], bike: [17, 1.5], swim: [1.6, 0.25] }[sport];
+        const mps = m / (dur / 1000), LIM = { run: [6.5], bike: [17], swim: [1.6] }[sport];
         const pace = sport === "bike" ? `${(mps * 2.23694).toFixed(1)} mph` : sport === "swim" ? `${Math.floor(91.44 / mps / 60)}:${String(Math.round(91.44 / mps % 60)).padStart(2, "0")} /100yd` : `${Math.floor(1609.344 / mps / 60)}:${String(Math.round(1609.344 / mps % 60)).padStart(2, "0")} /mi`;
         if (mps > LIM[0]) return { error: `That works out to ${pace}, faster than any human ${sport === "bike" ? "rides" : sport === "swim" ? "swims" : "runs"} — check the screenshot shows the right distance and Moving Time.` };
-        if (mps < LIM[1]) return { error: `That works out to ${pace}, too slow for a ${sport === "bike" ? "ride" : sport} — check the screenshot.` };
         return { workouts: [{ m, sport, at: Math.min(at, now), dur, pace }], dev: "Strava screenshot" };
       }
       async function chReadShot(file) {
