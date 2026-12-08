@@ -3924,6 +3924,9 @@
       // platform, this phone's GPS or the Timeathon watch app is proof in itself;
       // a figure typed in by hand is their word for it, which a host running a
       // challenge for real can ask to see first (proof: "file").
+      // The Timeathon watch app in the Garmin store predates challenge mode, so
+      // the pairing box stays hidden until an update with it is approved.
+      const CH_WATCH_IN_STORE = false;
       const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch");
       const chFileOnly = c => !!c && c.proof === "file";
       const chSrcText = x => !x ? "Other" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
@@ -4148,7 +4151,7 @@
         React.useEffect(() => () => { if (runRef.current && runRef.current.watch != null) navigator.geolocation.clearWatch(runRef.current.watch); }, []);
 
         if (c === undefined) return <div style={{ padding: 20 }}>Loading…</div>;
-        if (!c) return <div style={{ padding: 20 }}><button onClick={onBack} style={btnStyle(TM.ink, true)}>← Back</button><div style={{ marginTop: 16 }}>No challenge found with code {code}.</div></div>;
+        if (!c) return <div style={{ padding: 20 }}>{onBack && <button onClick={onBack} style={btnStyle(TM.ink, true)}>← Back</button>}<div style={{ marginTop: 16 }}>No challenge found with code {code}.</div></div>;
 
         const now = Date.now();
         const unit = c.unit || "mi", per = chPerUnit(unit);
@@ -4524,7 +4527,7 @@
                 ))}
               </div>
             )}
-            <div style={{ ...rowStyle(), marginTop: 16 }}>
+            {(CH_WATCH_IN_STORE || watchTok) && <div style={{ ...rowStyle(), marginTop: 16 }}>
               <div style={{ fontSize: 17, fontWeight: 900 }}>⌚ Garmin watch</div>
               {watchTok ? (<>
                 <div style={{ fontSize: 15, margin: "4px 0" }}>On the watch open <b>Timeathon</b>, press START and enter this code once:</div>
@@ -4545,7 +4548,7 @@
                 }} style={{ ...btnStyle(TM.ink, true), width: "100%", marginTop: 8 }}>Connect my Garmin watch</button>
                 <a href={GARMIN_STORE_URL} target="_blank" rel="noopener" style={{ display: "block", ...TM_CAPTION, marginTop: 6 }}>Get the Timeathon watch app ↗</a>
               </>)}
-            </div>
+            </div>}
           </div>
         );
 
@@ -4686,7 +4689,7 @@
         const tabs = isHost ? [["setup", "Setup"], ["standings", goal ? "Progress" : "Standings"], ["me", goal ? "Mine" : "My runs"]] : [["me", "My challenge"], ["standings", goal ? "Progress" : "Standings"]];
         return (
           <div style={{ padding: "0 16px 60px", maxWidth: 640, margin: "0 auto" }}>
-            <button onClick={onBack} style={{ ...btnStyle(TM.ink, true), marginTop: 8 }}>← {isHost ? "My races" : "Back"}</button>
+            {onBack && <button onClick={onBack} style={{ ...btnStyle(TM.ink, true), marginTop: 8 }}>← {isHost ? "My races" : "Back"}</button>}
             <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2, color: TM.warn, marginTop: 12 }}>CHALLENGE</div>
             <h1 style={{ ...TM_DISPLAY, marginTop: 2, fontSize: 34 }}>{c.name || "Challenge"}</h1>
             <div style={{ fontWeight: 800, color: phase === "on" ? TM.run : TM.inkMuted }}>{phaseLine}</div>
@@ -7001,7 +7004,7 @@
             await cred.user.updateProfile({ displayName });
             // Confirms the address is really theirs (results, photo codes and resets go there).
             cred.user.sendEmailVerification().catch(() => {});
-            const profile = { firstName: authFirstName.trim(), lastName: authLastName.trim(), displayName, email: authEmail, birthday: authBirthday, gender: authGender, role: authRole, createdAt: new Date().toISOString() };
+            const profile = { firstName: authFirstName.trim(), lastName: authLastName.trim(), displayName, email: authEmail, birthday: authBirthday, gender: authGender, role: authRole, createdAt: new Date().toISOString(), ...(chOnly && authRole !== "host" ? { challengeOnly: chOnly } : {}) };
             await rtdb.ref("users/" + cred.user.uid + "/profile").set(profile);
             lsSet("tri-user-profile", JSON.stringify(profile));
             setUserProfile(profile);
@@ -11741,6 +11744,18 @@
           try { const r = localStorage.getItem("tm-role"); return r === "timer" ? null : r || null; } catch(_) { return null; }
         });
         const [rolePickerOpen, setRolePickerOpen] = useState(false);
+        // Challenge-only: someone who comes in on a challenge link gets that
+        // challenge and nothing else — no role picker, no race screens, no Switch
+        // role. Remembered on the device and, for accounts made through the link,
+        // on the profile, so signing in anywhere lands on the challenge. Hosts and
+        // owners are never held to it; timeathon.com/?full=1 lifts it.
+        const fullRef = useRef(false);
+        const [chOnly, setChOnly] = useState(() => {
+          try {
+            if (new URLSearchParams(location.search).get("full")) { fullRef.current = true; localStorage.removeItem("tm-challenge-only"); return null; }
+            return localStorage.getItem("tm-challenge-only") || null;
+          } catch(_) { return null; }
+        });
         // A role picked on this device before signing in beats whatever the
         // profile says — the person just told us what they're here to do.
         const roleFreshRef = useRef(false);
@@ -11750,6 +11765,7 @@
         const effectiveRole = chosenRole || (signedIn ? profileRole : null);
         const isHost      = effectiveRole === "host";
         const isOwner = !!currentUser && OWNER_UIDS.includes(currentUser.uid);
+        const chLocked = !!chOnly && !isHost && !isOwner;
         const [videoOpen, setVideoOpen] = useState(null);
         // Analytics: each screen counts as a page, tagged with the role using it.
         useEffect(() => {
@@ -12525,7 +12541,29 @@ Start a new race anyway?`)) return;
           chLinkRef.current = true;
           try { const u = new URL(location.href); u.searchParams.delete("challenge"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); } catch (_) {}
           setChCode(c); setChViewer(!(currentUser && chSaved && chSaved[c])); setView("challenge");
+          let devRole = null; try { devRole = localStorage.getItem("tm-role"); } catch (_) {}
+          if (devRole !== "host" && !isHost && !isOwner && !fullRef.current) {
+            try { localStorage.setItem("tm-challenge-only", c); } catch (_) {}
+            setChOnly(c);
+            if (!signedIn) setAuthMode("signup");
+          }
         }, [authLoading]);
+        // Hold a challenge-only visitor on their challenge (Profile stays open to them).
+        useEffect(() => {
+          if (authLoading) return;
+          if (signedIn && userProfile) {
+            if (fullRef.current) { if (userProfile.challengeOnly) rtdb.ref("users/" + currentUser.uid + "/profile/challengeOnly").remove().catch(() => {}); }
+            else if (!chOnly && userProfile.challengeOnly && profileRole !== "host" && !isOwner) {
+              try { localStorage.setItem("tm-challenge-only", userProfile.challengeOnly); } catch (_) {}
+              setChOnly(userProfile.challengeOnly); return;
+            }
+          }
+          if (!chLocked) return;
+          if (!effectiveRole) { setChosenRole("athlete"); setAuthRole("athlete"); try { localStorage.setItem("tm-role", "athlete"); } catch (_) {} return; }
+          if (rolePickerOpen) setRolePickerOpen(false);
+          if (view !== "challenge" && view !== "profile") { setChCode(chOnly); setChViewer(true); setChAction(null); setView("challenge"); }
+          else if (view === "challenge" && chCode !== chOnly) { setChCode(chOnly); setChViewer(true); }
+        }, [authLoading, signedIn, userProfile, chOnly, chLocked, effectiveRole, view, chCode, rolePickerOpen]);
         const timedLinkRef = useRef(false);
         useEffect(() => {
           if (timedLinkRef.current || authLoading) return;
@@ -12620,7 +12658,7 @@ Start a new race anyway?`)) return;
         );
 
         // ── Role picker: three full-bleed blocks, the whole block is the target ──
-        if (rolePickerOpen || !effectiveRole) {
+        if (!chLocked && (rolePickerOpen || !effectiveRole)) {
           const lanes = [
             ["host",      TM.swim, "Host",      "I'm running the race",          <RoleIcon kind="host" />],
             ["athlete",   TM.bike, "Athlete",   "I'm racing today",              <RoleIcon kind="athlete" />],
@@ -12668,7 +12706,7 @@ Start a new race anyway?`)) return;
 
         // ── Sign in / create account — hosts and athletes only ──────────────────
         // Spectators skip this entirely unless they ask to sign in.
-        const needsLogin = !signedIn && (effectiveRole !== "spectator" || spectatorWantsLogin);
+        const needsLogin = !signedIn && (chLocked || effectiveRole !== "spectator" || spectatorWantsLogin);
         if (needsLogin) {
           const roleColour = isHost ? TM.swim : isAthlete ? TM.bike : TM.run;
           const roleName = isHost ? "Host" : isAthlete ? "Athlete" : "Spectator";
@@ -12684,12 +12722,12 @@ Start a new race anyway?`)) return;
           return (
             <div style={{ minHeight: "100vh", background: TM.bg, color: TM.ink }}>
               <div style={{ background: roleColour, color: "#FFFFFF", padding: "14px 16px 22px" }}>
-                <button onClick={() => { if (isSpectator) setSpectatorWantsLogin(false); else setRolePickerOpen(true); }}
+                {!chLocked && <button onClick={() => { if (isSpectator) setSpectatorWantsLogin(false); else setRolePickerOpen(true); }}
                   style={{ background: "#FFFFFF", color: roleColour, border: "none", borderRadius: 6, minHeight: 46,
                            padding: "0 16px", fontWeight: 800, fontSize: 16, cursor: "pointer" }}>
                   ← {isSpectator ? "Back to watching" : "Change role"}
-                </button>
-                <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1.2, textTransform: "uppercase", marginTop: 22 }}>{roleName}</div>
+                </button>}
+                <div style={{ fontWeight: 800, fontSize: 14, letterSpacing: 1.2, textTransform: "uppercase", marginTop: chLocked ? 6 : 22 }}>{chLocked ? "Join the challenge" : roleName}</div>
                 <h1 style={{ ...TM_DISPLAY, color: "#FFFFFF", marginTop: 4 }}>{authMode === "login" ? "Sign in" : "Create account"}</h1>
               </div>
               <div style={{ maxWidth: 440, margin: "0 auto", padding: "22px 20px 48px" }}>
@@ -12805,7 +12843,8 @@ Start a new race anyway?`)) return;
 
         // Where "back" goes for athletes and spectators, who have no nav bar.
         const roleHome = roleLanding(effectiveRole);
-        const atRoleHome = view === roleHome && !(isAthlete && joinRace);
+        // Challenge-only visitors: the challenge is home (Profile still gets a back arrow).
+        const atRoleHome = chLocked ? view === "challenge" : view === roleHome && !(isAthlete && joinRace);
         function goRoleHome() {
           if (isAthlete && view === "join" && joinRace) {
             // Same as Leave: going back without stopping GPS left it streaming with no Stop button.
@@ -12848,10 +12887,10 @@ Start a new race anyway?`)) return;
                 {(isHost || atRoleHome) && <span style={{ ...TM_WORD_STYLE, fontSize: 22 }}>Timeathon</span>}
               </button>
               <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
-                <button onClick={() => setRolePickerOpen(true)}
+                {!chLocked && <button onClick={() => setRolePickerOpen(true)}
                   style={{ ...btnStyle(TM.ink, true), padding: "0 12px", fontSize: 15, whiteSpace: "nowrap" }}>
                   Switch role
-                </button>
+                </button>}
                 {signedIn && (
                   <button onClick={() => setView("profile")} aria-label="Profile" title="Profile"
                     style={{ ...btnStyle(TM.ink, view !== "profile"), minWidth: 46, width: 46, padding: 0 }}>
@@ -17984,8 +18023,8 @@ Start a new race anyway?`)) return;
             
 
             {view === "challenge" && chCode && (
-              <Challenge code={chCode} viewer={chViewer || !isHost} currentUser={currentUser} userProfile={userProfile} action={chAction} onPhotos={loadPhotosByCode} role={effectiveRole}
-                onBack={() => { setChCode(null); setChAction(null); setView(roleLanding(effectiveRole)); }} />
+              <Challenge code={chCode} viewer={chViewer || !isHost} currentUser={currentUser} userProfile={userProfile} action={chAction} onPhotos={loadPhotosByCode} role={chLocked ? "athlete" : effectiveRole}
+                onBack={chLocked ? null : () => { setChCode(null); setChAction(null); setView(roleLanding(effectiveRole)); }} />
             )}
             {view === "timed" && timedCode && (
               <TimedTri code={timedCode} viewer={timedViewer || !isHost} currentUser={currentUser} userProfile={userProfile} role={effectiveRole}
