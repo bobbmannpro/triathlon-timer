@@ -3953,6 +3953,13 @@
           if (!n) { if (w) w.close(); setGot(null); setErr("Couldn't find the workout in that. Paste what Strava's Share → Copy Link gives you."); return; }
           setErr(""); setGot("ok");
           const url = `https://www.strava.com/activities/${n}/export_original`;
+          // On Android the Strava app grabs strava.com links and just shows the workout;
+          // an intent link makes Chrome open the download itself instead.
+          if (/Android/i.test(navigator.userAgent)) {
+            if (w) w.close();
+            location.href = `intent://www.strava.com/activities/${n}/export_original#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+            return;
+          }
           if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
         };
         return (
