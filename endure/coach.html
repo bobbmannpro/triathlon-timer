@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Endurance Experiment · host review</title>
+<meta name="robots" content="noindex,nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly coach briefing, plain and confident
+   IDEA: a race-day athlete guide, numbered stations along a course
+   PICTURE: the real app screens on a course line; the certificate as the finish
+   COLOUR and TYPE: deep track navy ground in the hero, white body, signal orange accent; Archivo
+   LAYOUT: hero with certificate, then steps alternating text and phone screens, then what's coming */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1720);--ink:light-dark(#14202b,#e8eef3);--mut:light-dark(#4d5b67,#a4b1bc);--line:light-dark(#dde3e8,#25323d);--acc:#ff6a1f;--deep:#0d2235}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1120px;margin:0 auto}
+.hero{background:var(--deep);color:#fff}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:40px;align-items:center}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 16px;text-wrap:balance;font-weight:800}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;margin:0 0 12px;text-wrap:balance}
+.hero p{color:#c9d6e2;max-width:52ch}
+.cert{width:100%;border-radius:10px;box-shadow:0 20px 50px #0008;display:block}
+.pill{display:inline-block;background:var(--acc);color:#fff;font-weight:600;border-radius:99px;padding:4px 14px;font-size:15px;margin-top:8px}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,auto);gap:24px;padding:36px 0;border-top:1px solid var(--line);align-items:start}
+.num{width:48px;height:48px;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:22px;display:grid;place-items:center}
+.shots{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+.shots img{width:220px;max-width:100%;border-radius:18px;border:6px solid #1b2733;display:block;cursor:zoom-in}
+.step p{color:var(--mut);max-width:60ch;margin:0 0 10px}
+.step ul{margin:0;padding-left:20px;color:var(--mut)}
+.note{border-left:4px solid var(--acc);padding:10px 16px;background:light-dark(#fff4ec,#22180f);border-radius:0 8px 8px 0;margin-top:12px;font-size:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;align-items:start}
+.grid3 img{width:100%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+table{border-collapse:collapse;width:100%}td,th{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:15px;color:var(--mut)}.live{color:#1f9d55;font-weight:600}.soon{color:var(--acc);font-weight:600}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000c}dialog img{max-width:96vw;max-height:92vh;display:block}
+small{color:var(--mut)}
+@media(max-width:800px){.hero .wrap{grid-template-columns:1fr}.step{grid-template-columns:48px minmax(0,1fr)}.shots{grid-column:1/-1;justify-content:flex-start}.shots img{width:calc(50% - 7px)}}
+</style></head><body>
+<section class="band hero"><div class="wrap">
+<div><h1>The Endurance Experiment: how it works for your clients</h1>
+<p>January 1–31, 2027. Each client picks the full 140.6 or the 70.3 and has the month to swim, bike and run the distance. After each workout they add a screenshot from the Strava app, their progress bars fill, and finishers get a certificate with the Sport Speed Lab logo.</p>
+<span class="pill">Free Strava required to take part</span></div>
+<img class="cert" src="09_cert.jpg" alt="Sample finisher certificate with the Sport Speed Lab logo">
+</div></section>
+
+<section class="band" style="background:light-dark(#fff4ec,#22180f)"><div class="wrap" style="max-width:760px">
+<h2>For your review</h2>
+<p>This page is for you. Your clients get a simpler page with the quick-start video and a Join button:</p>
+<p><a href="./" style="font-size:22px;font-weight:800;color:var(--acc)">timeathon.com/endure</a></p>
+<p style="margin-top:18px"><b>A message you can send them</b> (email, text or Instagram):</p>
+<div class="note" style="white-space:pre-line;font-size:17px">The Endurance Experiment starts January 1! 🏊🚴🏃
+Swim, bike and run a half or full Ironman distance over the month, at your own pace.
+Watch the 42-second video and sign up here: timeathon.com/endure
+You'll need the free Strava app.</div>
+</div></section>
+
+<section class="band"><div class="wrap" style="max-width:640px;text-align:center">
+<h2>42-second quick start</h2>
+<video src="quickstart.mp4" controls playsinline preload="metadata" poster="03_bib.jpg" style="width:300px;max-width:100%;border-radius:18px;border:6px solid #1b2733;display:block;margin:16px auto"></video>
+<p style="color:var(--mut)">The whole thing in under a minute: open the link, pick a challenge, screenshot each workout in Strava and add it. It plays on the client page too.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>What your client does, step by step</h2>
+<p><small>Screens are from the real app with a sample client, Jordan Alvarez. Names and numbers are made up.</small></p>
+
+<div class="step"><div class="num">1</div><div><h3>Open the link and create an account</h3>
+<p>You send the challenge link. It opens straight to Create account at timeathon.com. There's no app to download, and they see nothing but the challenge.</p>
+<p>Signing in later on any phone or computer brings them right back to it.</p></div>
+<div class="shots"><img src="01_create_account.jpg" alt="Create account screen"></div></div>
+
+<div class="step"><div class="num">2</div><div><h3>Pick 140.6 or 70.3 and join</h3>
+<p>They choose a division, tick the challenge terms and join. They get a bib number right away, with your logo on it.</p>
+<ul><li>only runs, rides and swims count</li><li>each workout is added from Strava</li></ul></div>
+<div class="shots"><img src="02_join_card.jpg" alt="Join card with division choice"><img src="03_bib.jpg" alt="Signed up with bib"></div></div>
+
+<div class="step"><div class="num">3</div><div><h3>After each workout, screenshot it in Strava</h3>
+<p>Starting January 1, they record as usual with any watch or phone that syncs to Strava. Then they open the workout in the Strava app and take a screenshot showing the title, date, distance and moving time.</p></div>
+<div class="shots"><img src="strava_screenshot.jpg" alt="A Strava workout screenshot"></div></div>
+
+<div class="step"><div class="num">4</div><div><h3>Add the screenshot</h3>
+<p>In the challenge they tap <b>Add a Strava screenshot</b> and pick it. The app reads the distance, sport, time and date off the picture, with nothing to type. They check it and tap Add.</p>
+<div class="note">Only Strava screenshots are accepted. The same screenshot can't count twice, workouts outside Jan 1–31 are refused, and so is any pace faster than a world record. Prefer files? <b>Add from a file</b> still works, with the steps for strava.com on a computer.</div></div>
+<div class="shots"><img src="04_add_screenshot_button.jpg" alt="Add a Strava screenshot button"><img src="05_check_and_add.jpg" alt="Check the numbers and add"></div></div>
+
+<div class="step"><div class="num">5</div><div><h3>Watch the bars fill</h3>
+<p>Swim, bike and run each get their own bar toward the distance. It isn't a leaderboard: everyone is racing the distance, not each other.</p></div>
+<div class="shots"><img src="06_first_workout.jpg" alt="First swim counted"><img src="07_progress_midway.jpg" alt="Progress midway"></div></div>
+
+<div class="step"><div class="num">6</div><div><h3>Finish and celebrate</h3>
+<p>When all three bars are full they're a finisher. They get a certificate with your logo, a badge for social media, and a results sheet listing every workout. All of these can be saved or printed.</p></div>
+<div class="shots"><img src="08_finisher.jpg" alt="Finisher screen"></div></div>
+</div></section>
+
+<section class="band" style="background:light-dark(#f3f6f8,#131d27)"><div class="wrap">
+<h2>What finishers take home</h2>
+<p>The certificate shows how long it took, from January 1 to the finish day, plus their totals, number of workouts and moving time.</p>
+<div class="grid3"><img src="09_cert.jpg" alt="Certificate"><img src="09_bib.jpg" alt="Bib"><img src="10_results_sheet.jpg" alt="Results sheet"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Ready now, and coming before launch</h2>
+<table><tr><th>Feature</th><th>Status</th></tr>
+<tr><td>Link that opens only the challenge, account, division, terms, bib with your logo</td><td class="live">Ready</td></tr>
+<tr><td>Add a Strava screenshot (read automatically) or a Strava file; duplicate, date and pace checks; progress bars</td><td class="live">Ready</td></tr>
+<tr><td>Certificate with Sport Speed Lab logo, badge, results sheet</td><td class="live">Ready</td></tr>
+<tr><td>Certificate and results emailed the moment they finish</td><td class="soon">In progress</td></tr>
+</table>
+<p><small>Until emailing is switched on, finishers download their certificate and results from the app.</small></p>
+</div></section>
+
+<dialog id="dlg"><img id="big" alt=""></dialog>
+<script>{const d=document.getElementById('dlg'),b=document.getElementById('big');document.querySelectorAll('main img,.shots img,.grid3 img,.cert').forEach(i=>i.addEventListener('click',()=>{b.src=i.src;b.alt=i.alt;d.showModal()}));d.addEventListener('click',()=>d.close())}</script>
+</body></html>
