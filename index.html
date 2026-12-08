@@ -3941,10 +3941,19 @@
       function StravaLinkHelper({ onPick }) {
         const [link, setLink] = useState(""), [got, setGot] = useState(null), [err, setErr] = useState("");
         const id = stravaActId(link);
-        const go = kind => {
-          if (!id) { setErr(/app\.link|strava\.app/i.test(link) ? "That's a short Strava link. Open it, then copy the address that starts with strava.com/activities/." : "Paste the link from Strava's Share → Copy Link."); return; }
-          setErr(""); setGot(kind);
-          window.open(`https://www.strava.com/activities/${id}/export_original`, "_blank", "noopener");
+        const go = async () => {
+          let n = id;
+          // The phone app's links are short (strava.app.link/…): look up the activity number first.
+          // The tab is opened straight away so the phone doesn't block it as a pop-up.
+          const w = n ? null : window.open("about:blank", "_blank");
+          if (!n && /strava/i.test(link)) {
+            setErr(""); setGot("wait");
+            try { const r = await fetch("https://us-central1-timeathon.cloudfunctions.net/stravaLink?u=" + encodeURIComponent(link)); const d = await r.json(); n = d.id || null; } catch (_) {}
+          }
+          if (!n) { if (w) w.close(); setGot(null); setErr("Couldn't find the workout in that. Paste what Strava's Share → Copy Link gives you."); return; }
+          setErr(""); setGot("ok");
+          const url = `https://www.strava.com/activities/${n}/export_original`;
+          if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
         };
         return (
           <div style={{ ...rowStyle(TM.warn), padding: "12px 12px" }}>
@@ -3956,9 +3965,10 @@
               {navigator.clipboard && navigator.clipboard.readText && <button onClick={async () => { try { const t = await navigator.clipboard.readText(); setLink(t); setErr(""); setGot(null); } catch (_) { setErr("Press and hold in the box, then Paste."); } }}
                 style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>Paste</button>}
             </div>
-            <button onClick={() => go("gpx")} style={{ ...btnStyle(TM.warn), minHeight: 52, width: "100%", marginTop: 8 }}>⬇ Download the file</button>
+            <button onClick={go} style={{ ...btnStyle(TM.warn), minHeight: 52, width: "100%", marginTop: 8 }}>⬇ Download the file</button>
             {err && <div style={{ color: TM.live, fontWeight: 700, fontSize: 14, marginTop: 6 }}>{err}</div>}
-            {got && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Strava opened in a new tab and saved the file (if it asks you to log in, log in and tap Download again). Now come back here:</div>}
+            {got === "wait" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Finding the workout…</div>}
+            {got === "ok" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Strava opened in a new tab and saved the file (if it asks you to log in, log in and tap Download again). Now come back here:</div>}
             <div style={{ fontWeight: 800, fontSize: 17, margin: "12px 0 6px" }}>2 · Add it here</div>
             <button onClick={onPick} style={{ ...btnStyle(TM.warn), minHeight: 56, width: "100%" }}>📂 Add from a file</button>
             <div style={{ ...TM_CAPTION, marginTop: 6 }}>Pick the file you just downloaded (iPhone: Files → Downloads). The distance, the day and the time come straight out of it.</div>
