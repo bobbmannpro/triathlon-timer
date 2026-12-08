@@ -4692,7 +4692,7 @@
             )}
             {imp && (
               <div style={{ ...rowStyle(TM.warn), marginTop: 14 }}>
-                <div style={{ fontSize: 18, fontWeight: 900 }}>{imp.rows.length > 1 ? `${imp.rows.length} activities in this file` : "From your file"}</div>
+                <div style={{ fontSize: 18, fontWeight: 900 }}>{imp.rows.length > 1 ? `${imp.rows.length} activities in this file` : imp.src === "shot" ? "From your screenshot" : "From your file"}</div>
                 <div style={TM_CAPTION}>{imp.name}{imp.dev ? " · " + imp.dev : ""}</div>
                 {imp.rows.map((r, i) => {
                   const put = patch => setImp({ ...imp, rows: imp.rows.map((x, j) => j === i ? { ...x, ...patch } : x) });
