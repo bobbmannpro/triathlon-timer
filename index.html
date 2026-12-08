@@ -4241,7 +4241,7 @@
         const realPhase = !c.startAt || !c.endAt ? "unset" : now < c.startAt ? "before" : now > c.endAt ? "ended" : "on";
         // Host test: before the start, the host can try adding workouts on their own bib
         // (any date). Only the host's own entries; delete the test bib before launch.
-        const hostTest = realPhase === "before" && !!currentUser && c.hostUid === currentUser.uid && !!me;
+        const hostTest = realPhase === "before" && !!currentUser && c.hostUid === currentUser.uid && !!(c.entrants && c.entrants[currentUser.uid]);
         const phase = hostTest ? "on" : realPhase;
         const rows = chStandings(c);
         const me = currentUser ? rows.find(r => r.uid === currentUser.uid) : null;
