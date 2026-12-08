@@ -4162,15 +4162,29 @@
         w.document.write(`<!doctype html><title>${escHtml(row.name)} - results</title><style>@page{margin:0.5in}${CH_RESULTS_CSS}</style>${chResultsHtml(c, row)}<script>setTimeout(()=>print(),300)<\/script>`);
         w.document.close();
       }
-      function drawChallengeBib(c, me) {
+      // The host's logo (Timeathon's if they haven't added one), and a faint full-size copy
+      // behind everything — the same look as the triathlon certificates.
+      async function chMark(c) {
+        if (c.logo) { try { return await chLoadImg(c.logo); } catch (_) {} }
+        try { return await chLoadImg(LOGO_B64); } catch (_) { return null; }
+      }
+      function chWatermark(g, im, W, H, bw) {
+        if (!im) return;
+        const bh = bw * im.height / im.width;
+        g.globalAlpha = 0.03; g.drawImage(im, (W - bw) / 2, (H - bh) / 2, bw, bh); g.globalAlpha = 1;
+      }
+      async function drawChallengeBib(c, me) {
         const W = 1500, H = 1050, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
         const g = cv.getContext("2d"); const F = (w, px) => `${w} ${px}px Archivo, Arial, sans-serif`;
         g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, W, H);
+        const mark = await chMark(c);
+        chWatermark(g, mark, W, H, 1000);
+        if (mark) { const lh = 88, lw = Math.min(460, lh * mark.width / mark.height), hh = lw * mark.height / mark.width; g.drawImage(mark, (W - lw) / 2, 208 + (lh - hh) / 2, lw, hh); }
         g.fillStyle = TM.warn; g.fillRect(0, 0, W, 190);
         g.fillStyle = "#FFFFFF"; g.textAlign = "center";
         let px = 70; g.font = F(900, px); while (px > 30 && g.measureText((c.name || "Challenge").toUpperCase()).width > W - 160) { px -= 4; g.font = F(900, px); }
         g.fillText((c.name || "Challenge").toUpperCase(), W / 2, 120);
-        g.fillStyle = TM.ink; g.font = F(900, 520); g.fillText(String(me.bib || ""), W / 2, 700);
+        g.fillStyle = TM.ink; g.font = F(900, 480); g.fillText(String(me.bib || ""), W / 2, 720);
         g.font = F(800, 64); let nm = me.name || ""; px = 64; while (px > 30 && g.measureText(nm).width > W - 200) { px -= 4; g.font = F(800, px); } g.fillText(nm, W / 2, 830);
         g.fillStyle = TM.inkMuted; g.font = F(700, 38);
         const sub = me.division && me.division.name ? me.division.name.toUpperCase() : "TIMEATHON CHALLENGE";
@@ -4186,6 +4200,7 @@
         const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#EFEDE8"); bg.addColorStop(0.55, "#FFFFFF"); bg.addColorStop(1, "#EFEDE8");
         g.fillStyle = bg; g.fillRect(0, 0, W, H);
         g.strokeStyle = TM.warn; g.lineWidth = 12; g.strokeRect(18, 18, W - 36, H - 36);
+        chWatermark(g, await chMark(c), W, H, 1100);
         try {
           // The host's own logo stands alone, centred; Timeathon's only when they haven't added one.
           let mark = null;
