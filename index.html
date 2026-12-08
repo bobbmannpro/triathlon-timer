@@ -7312,7 +7312,7 @@
         // Google / Apple: a popup (a redirect if the browser blocks popups). A first-time
         // account has no profile yet, so the "Finish your profile" screen asks for it.
         // Apple sign-in stays hidden until the Apple Developer Services ID and key are added in the Firebase console.
-        const APPLE_SIGNIN = false;
+        const APPLE_SIGNIN = true;
         function socialProvider(kind) {
           if (kind === "google") { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; }
           const p = new firebase.auth.OAuthProvider("apple.com"); p.addScope("email"); p.addScope("name"); return p;
