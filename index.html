@@ -3927,6 +3927,10 @@
       // The Timeathon watch app in the Garmin store predates challenge mode, so
       // the pairing box stays hidden until an update with it is approved.
       const CH_WATCH_IN_STORE = false;
+      // Switched on once the server side is deployed: Strava auto-sync (needs the
+      // Strava API app) and emailing the certificate + results on finishing.
+      const CH_STRAVA_LIVE = false;
+      const CH_EMAIL_LIVE = false;
       const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch");
       const chFileOnly = c => !!c && c.proof === "file";
       const chSrcText = x => !x ? "Other" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
@@ -4224,10 +4228,11 @@
         async function signUp(f) {
           if (!currentUser) { setMsg("Sign in first."); return; }
           if (goal && divs.length && !f.division) { setMsg("Pick your challenge."); return; }
+          if (!f.terms) { setMsg("Tick the box to agree to the challenge terms."); return; }
           try {
             const res = await ref.child("nextBib").transaction(n => (n || 0) + 1);
             const bib = res.snapshot.val();
-            await ref.child("entrants/" + currentUser.uid).set({ name: f.name.trim(), bib, at: Date.now(), division: f.division || null, pledge: (f.pledge || "").trim().slice(0, 140) || null });
+            await ref.child("entrants/" + currentUser.uid).set({ name: f.name.trim(), bib, at: Date.now(), division: f.division || null, pledge: (f.pledge || "").trim().slice(0, 140) || null, agreed: Date.now() });
             try { rtdb.ref("users/" + currentUser.uid + "/joinedChallenges/" + code).set({ name: c.name || "Challenge", at: Date.now() }); } catch (_) {}
             setMsg(""); setTab("me");
           } catch (e) { setMsg("Couldn't sign you up: " + e.message); }
@@ -4391,10 +4396,10 @@
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
               <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
-              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📂 You'll need Strava — the free version is fine. Each activity counts from the file you export from strava.com. Tracking live on your phone counts too. Anything typed in by hand waits for the host's OK.</div>}
+              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📂 You'll need Strava — the free version is fine. Each activity counts from the file you export from strava.com. Nothing else counts for this challenge.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
-                <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "" }); }} style={{ marginTop: 10 }}>
+                <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "", terms: !!(v.terms && v.terms.checked) }); }} style={{ marginTop: 10 }}>
                   {goal && divs.length > 1 && (<>
                     <div style={TM_LABEL}>Choose your challenge</div>
                     {divs.map(d => (
@@ -4411,6 +4416,20 @@
                     <label style={{ ...TM_LABEL, marginTop: 10 }}>{c.prompt}</label>
                     <input name="pledge" maxLength={140} placeholder="…finish what I start" style={{ ...inputS, width: "100%" }} />
                   </>)}
+                  <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 12, fontSize: 15, lineHeight: 1.4, cursor: "pointer" }}>
+                    <input type="checkbox" name="terms" required style={{ width: 24, height: 24, flex: "0 0 auto", marginTop: 1 }} />
+                    <span>I agree to the <b>challenge terms</b>: my name, bib and {goal ? "swim, bike and run progress" : "distance"} are shown to everyone in this challenge, and the {goal ? "runs, rides and swims" : "activities"} I add or connect count towards it.</span>
+                  </label>
+                  <details style={{ fontSize: 14, marginTop: 6 }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 700 }}>Read the challenge terms</summary>
+                    <ul style={{ margin: "6px 0 0", paddingLeft: 20, lineHeight: 1.5 }}>
+                      <li>Everyone in {c.name || "this challenge"} can see your name, bib number, {goal ? "division, and how far along you are in each sport" : "total distance"} — and whether you've finished.</li>
+                      <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
+                      <li>Activities count only between {chDay(c.startAt)} and {chDay(c.endAt)}. The host can remove anything that doesn't belong.</li>
+                      <li>When you finish, your certificate and a sheet of your results {CH_EMAIL_LIVE ? "are sent to the email on your account" : "are ready to download here"}.</li>
+                      <li>You can leave at any time: the host removes you, or you delete your account in Profile. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</li>
+                    </ul>
+                  </details>
                   <button type="submit" style={{ ...btnStyle(TM.warn), width: "100%", marginTop: 10 }}>{c.regLink ? "2 · " : ""}Sign up & get my bib →</button>
                   {msg && <div role="status" style={{ fontWeight: 800, marginTop: 8 }}>{msg}</div>}
                 </form>
@@ -4468,13 +4487,12 @@
                     <li>Outdoors with GPS: <b>Export GPX</b>. Pool swim, treadmill or indoor ride: <b>Export Original</b> — a GPX of an indoor workout holds no distance.</li>
                     <li>Come back here, tap <b>Add from a file</b> and pick it.</li>
                   </ol>
-                  {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>No file to be had? Type it in below and the host will check it.</div>}
+                  {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>Can't get a file for a workout? Message the host — they can add it for you.</div>}
                 </details>
-                <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>
-                {goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
-                <button onClick={() => setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: sports[sports.length - 1], du: "" })}
-                  style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>
-                  {chFileOnly(c) ? "No file? Type it in for the host to check" : `📝 Type in ${goal ? "an activity" : "a run"}`}</button>
+                {!chFileOnly(c) && <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>}
+                {!chFileOnly(c) && goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
+                {!chFileOnly(c) && <button onClick={() => setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: sports[sports.length - 1], du: "" })}
+                  style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📝 Type in {goal ? "an activity" : "a run"}</button>}
               </div>
             )}
             {phase === "before" && <div style={{ ...rowStyle(), marginTop: 12, fontWeight: 700 }}>You're in! Activities count from {chWhen(c.startAt)}.</div>}
@@ -4659,13 +4677,13 @@
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
               <div style={TM_LABEL}>What counts as proof</div>
               <div style={{ display: "flex", gap: 6 }}>
-                {[["any", "Anything they log"], ["file", "Files only"]].map(([k, l]) => (
+                {[["any", "Anything they log"], ["file", "Strava files only"]].map(([k, l]) => (
                   <button key={k} onClick={() => set("proof", k === "file" ? "file" : null)} aria-pressed={(c.proof === "file" ? "file" : "any") === k}
                     style={{ ...btnStyle(TM.ink, (c.proof === "file" ? "file" : "any") !== k), minHeight: 44, flex: 1, fontSize: 15 }}>{l}</button>
                 ))}
               </div>
               <div style={TM_CAPTION}>{chFileOnly(c)
-                ? "Counts by itself: a file exported from their watch or app (.fit / .tcx / .gpx), the Timeathon watch app, or an activity tracked live on their phone. A distance typed in by hand waits here for your OK."
+                ? "Only activities exported from Strava (or another app's .fit / .tcx / .gpx file) count. Phone tracking and typing in a distance are switched off for athletes. Anything typed in before this was switched on waits below for your OK."
                 : "A distance typed in by hand counts as soon as they add it, the same as a file or a tracked activity. Good for a friendly challenge; for one with a prize, ask for files."}</div>
             </div>
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
