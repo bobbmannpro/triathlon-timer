@@ -3964,10 +3964,10 @@
       const CH_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
       // Turns the recognised text into one workout, or says why it can't.
       function chParseShot(text, px, now = Date.now(), fileAt = null) {
-        const t = String(text || "").replace(/[|]/g, " "), low = t.toLowerCase();
+        const t = String(text || "").replace(/[|]/g, " ").replace(/(\d)\s*([.,])\s+(\d)/g, "$1$2$3").replace(/(\d)\s+([.,])(\d)/g, "$1$2$3"), low = t.toLowerCase();
         // Indoor bikes: a bike trainer app (Zwift, Garmin, TrainerRoad, Rouvy…) or a photo of a
         // spin bike's display (RPM, watts, resistance…). Those show distance and time, not always a pace.
-        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|\brpm\b|cadence|watts?\b|resistance|\blevel\b/i.test(t);
+        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
         // Any app's workout screen counts (Strava, Garmin Connect, Apple Fitness, Coros…),
         // as long as it shows the sport, distance, time, pace or speed, and the date.
         if (!indoor && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
@@ -3980,14 +3980,19 @@
         const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
         if (!(m > 0)) return { error: "Couldn't read the distance." };
         // sport
-        const sport = /\bswim|\/100\s?(yd|m)\b|open water/i.test(t) || unitD === "yd" || unitD === "m" ? "swim"
-          : indoor || /\bride\b|\bcycl|\bbik(e|ing)\b|avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
-          : /\brun\b|\/mi\b|\/km\b|\bpace\b/i.test(t) ? "run" : null;
+        // 1. the workout's own name wins (Running, Outdoor Cycle, Pool Swim…)
+        const named = /\bswim(ming)?\b|open water|pool swim/i.test(t) ? "swim"
+          : /\brun(ning)?\b|treadmill|\bjog/i.test(t) ? "run"
+          : /\bride\b|\bcycl(e|ing)\b|\bbik(e|ing)\b|zwift|\bspin/i.test(t) ? "bike" : null;
+        // 2. otherwise a best guess from the units and numbers
+        let sport = named || (unitD === "yd" || unitD === "m" || /\/100\s?(yd|m)\b/i.test(t) ? "swim"
+          : indoor || /avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
+          : /\/mi\b|\/km\b|\bpace\b/i.test(t) ? "run" : null);
         if (!sport) return { error: "Couldn't tell if it was a swim, bike or run. Include the workout's title or type in the screenshot." };
         if (/\bwalk\b|\bhike\b|e-?bike/i.test(t) && !/\brun\b|\bride\b|\bswim\b/i.test(t)) return { error: "Walks, hikes and e-bike rides don't count — only runs, rides and swims." };
         // moving time
         let dur = null;
-        const tm = t.match(/(?:moving time|elapsed time|duration|\btime)[^\d]{0,12}(\d{1,2}:\d{2}(?::\d{2})?|\d+h\s*\d+m(?:\s*\d+s)?|\d+m\s*\d+s)/i);
+        const tm = t.match(/(?:moving time|elapsed time|duration|\btime)[^\d]{0,30}(\d{1,2}:\d{2}(?::\d{2})?|\d+h\s*\d+m(?:\s*\d+s)?|\d+m\s*\d+s)/i);
         if (tm) { const v = tm[1];
           if (/h|m/.test(v)) { const h = +(v.match(/(\d+)h/) || [0, 0])[1], mi = +(v.match(/(\d+)m/) || [0, 0])[1], se = +(v.match(/(\d+)s/) || [0, 0])[1]; dur = ((h * 60 + mi) * 60 + se) * 1000; }
           else { const p = v.split(":").map(Number); dur = (p.length === 3 ? (p[0] * 3600 + p[1] * 60 + p[2]) : (p[0] * 60 + p[1])) * 1000; } }
@@ -4017,6 +4022,12 @@
         const st = t.match(/(?:\bat|@)\s*(\d{1,2}):(\d{2})\s*([ap])\.?m/i) || t.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?m\b/i);
         if (st) { const d = new Date(at); let h = +st[1] % 12; if (/p/i.test(st[3])) h += 12; d.setHours(h, +st[2], 0, 0); at = d.getTime(); }
         if (!dur) return { error: "Couldn't find the workout's time. Make sure it's in the screenshot." };
+        // 3. a guessed sport that gives an impossible speed: try the others and keep the one that fits
+        if (!named) {
+          const v = m / (dur / 1000), LIMS = { swim: [0.2, 1.6], run: [1.0, 6.5], bike: [2.0, 17] };
+          const fits = k => v >= LIMS[k][0] && v <= LIMS[k][1];
+          if (!fits(sport)) sport = ["run", "bike", "swim"].find(fits) || sport;
+        }
         // Does it add up? Faster than the world's best is a misread or not real.
         const mps = m / (dur / 1000), LIM = { run: [6.5], bike: [17], swim: [1.6] }[sport];
         const mmss = per => { const x = Math.round(per / mps); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); };
