@@ -3919,7 +3919,7 @@
       // added twice. pend marks one typed in by hand while the host is vetting:
       // it doesn't count towards anything until they clear it.
       const CH_SOURCES = [["garmin", "Garmin"], ["apple", "Apple Watch"], ["wear", "Samsung / Wear OS"], ["phoneapp", "Phone app (Strava, Nike…)"], ["treadmill", "Treadmill / indoor"], ["pool", "Pool / lap count"], ["other", "Other"]];
-      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Strava screenshot" };
+      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Screenshot" };
       // What an activity is backed by. A file exported from the athlete's own
       // platform, this phone's GPS or the Timeathon watch app is proof in itself;
       // a figure typed in by hand is their word for it, which a host running a
@@ -3965,13 +3965,9 @@
       // Turns the recognised text into one workout, or says why it can't.
       function chParseShot(text, px, now = Date.now()) {
         const t = String(text || "").replace(/[|]/g, " "), low = t.toLowerCase();
-        // Another app's own screen (not just its watch named as the recording device, which Strava shows).
-        const other = low.match(/garmin connect|connect iq|training effect|body battery|training readiness|apple fitness|activity rings|nike run club|peloton|polar flow|coros app|suunto app|wahoo app|zwift|fitbit|samsung health|google fit|mapmyrun|runkeeper|whoop/);
-        if (other) return { error: `That looks like ${other[0].replace(/\b\w/g, ch => ch.toUpperCase())}, not Strava. Screenshot the workout in the Strava app.` };
-        const words = (low.match(/strava|kudos|relative effort|moving time|elevation gain|best efforts|achievements|segments|add others|didn.t record|athlete intelligence|matched activities|beacon|avg pace|avg heart rate|subscription/g) || []);
-        // Strava's activity screen: its own wording (Moving Time, kudos, "With someone who didn't record?"…), and Strava orange or its name.
-        const isStrava = (/strava/.test(low) && new Set(words).size >= 1) || (new Set(words).size >= 3 && px.orange > 0.0008) || new Set(words).size >= 4;
-        if (!isStrava) return { error: "That doesn't look like a Strava screenshot. Open the workout in the Strava app, screenshot it (with the distance and date showing) and try again." };
+        // Any app's workout screen counts (Strava, Garmin Connect, Apple Fitness, Coros…),
+        // as long as it shows the sport, distance, time, pace or speed, and the date.
+        if (!/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
         // distance
         const num = v => parseFloat(String(v).replace(/,/g, ""));
         let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i);
@@ -3980,14 +3976,14 @@
         const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
         if (!(m > 0)) return { error: "Couldn't read the distance." };
         // sport
-        const sport = /\bswim|\/100\s?(yd|m)\b/i.test(t) || unitD === "yd" || unitD === "m" ? "swim"
-          : /\bride\b|\bcycl|avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
+        const sport = /\bswim|\/100\s?(yd|m)\b|open water/i.test(t) || unitD === "yd" || unitD === "m" ? "swim"
+          : /\bride\b|\bcycl|\bbik(e|ing)\b|avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
           : /\brun\b|\/mi\b|\/km\b|\bpace\b/i.test(t) ? "run" : null;
-        if (!sport) return { error: "Couldn't tell if it was a swim, ride or run. Include the activity's title and stats in the screenshot." };
+        if (!sport) return { error: "Couldn't tell if it was a swim, bike or run. Include the workout's title or type in the screenshot." };
         if (/\bwalk\b|\bhike\b|e-?bike/i.test(t) && !/\brun\b|\bride\b|\bswim\b/i.test(t)) return { error: "Walks, hikes and e-bike rides don't count — only runs, rides and swims." };
         // moving time
         let dur = null;
-        const tm = t.match(/(?:moving time|elapsed time|\btime)[^\d]{0,12}(\d{1,2}:\d{2}(?::\d{2})?|\d+h\s*\d+m(?:\s*\d+s)?|\d+m\s*\d+s)/i);
+        const tm = t.match(/(?:moving time|elapsed time|duration|\btime)[^\d]{0,12}(\d{1,2}:\d{2}(?::\d{2})?|\d+h\s*\d+m(?:\s*\d+s)?|\d+m\s*\d+s)/i);
         if (tm) { const v = tm[1];
           if (/h|m/.test(v)) { const h = +(v.match(/(\d+)h/) || [0, 0])[1], mi = +(v.match(/(\d+)m/) || [0, 0])[1], se = +(v.match(/(\d+)s/) || [0, 0])[1]; dur = ((h * 60 + mi) * 60 + se) * 1000; }
           else { const p = v.split(":").map(Number); dur = (p.length === 3 ? (p[0] * 3600 + p[1] * 60 + p[2]) : (p[0] * 60 + p[1])) * 1000; } }
@@ -4004,18 +4000,23 @@
           if (md) { const y = md[3] ? +md[3] : today.getFullYear(); const d = new Date(y, CH_MONTHS.indexOf(md[1].toLowerCase()), +md[2], 12);
             if (!md[3] && d.getTime() > now + 86400000) d.setFullYear(y - 1); at = d.getTime(); }
           else { const wd = t.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
-            if (wd) { const want = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[1].toLowerCase()); const d = new Date(today); while (d.getDay() !== want) d.setDate(d.getDate() - 1); at = d.getTime(); } }
+            const nd = t.match(/\b(20\d\d)-(\d{1,2})-(\d{1,2})\b/) || t.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d\d|\d\d)\b/);
+            const dm2 = t.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(\d{4})?/i);
+            if (nd) { const iso = nd[1].length === 4; const y = iso ? +nd[1] : (nd[3].length === 2 ? 2000 + +nd[3] : +nd[3]); at = new Date(y, (iso ? +nd[2] : +nd[1]) - 1, iso ? +nd[3] : +nd[2], 12).getTime(); }
+            else if (dm2) { const y = dm2[3] ? +dm2[3] : today.getFullYear(); const d = new Date(y, CH_MONTHS.indexOf(dm2[2].toLowerCase()), +dm2[1], 12); if (!dm2[3] && d.getTime() > now + 86400000) d.setFullYear(y - 1); at = d.getTime(); }
+            else if (wd) { const want = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[1].toLowerCase()); const d = new Date(today); while (d.getDay() !== want) d.setDate(d.getDate() - 1); at = d.getTime(); } }
         }
         if (!at) return { error: "Couldn't find the date. Make sure the date (or \"Today\") is in the screenshot." };
         // start time of day ("at 1:39 PM")
-        const st = t.match(/\bat\s+(\d{1,2}):(\d{2})\s*([ap])\.?m/i);
+        const st = t.match(/(?:\bat|@)\s*(\d{1,2}):(\d{2})\s*([ap])\.?m/i) || t.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?m\b/i);
         if (st) { const d = new Date(at); let h = +st[1] % 12; if (/p/i.test(st[3])) h += 12; d.setHours(h, +st[2], 0, 0); at = d.getTime(); }
-        if (!dur) return { error: "Couldn't find the Moving Time. Make sure it's in the screenshot." };
+        if (!dur) return { error: "Couldn't find the workout's time. Make sure it's in the screenshot." };
         // Does it add up? Faster than the world's best is a misread or not real.
         const mps = m / (dur / 1000), LIM = { run: [6.5], bike: [17], swim: [1.6] }[sport];
-        const pace = sport === "bike" ? `${(mps * 2.23694).toFixed(1)} mph` : sport === "swim" ? `${Math.floor(91.44 / mps / 60)}:${String(Math.round(91.44 / mps % 60)).padStart(2, "0")} /100yd` : `${Math.floor(1609.344 / mps / 60)}:${String(Math.round(1609.344 / mps % 60)).padStart(2, "0")} /mi`;
-        if (mps > LIM[0]) return { error: `That works out to ${pace}, faster than any human ${sport === "bike" ? "rides" : sport === "swim" ? "swims" : "runs"} — check the screenshot shows the right distance and Moving Time.` };
-        return { workouts: [{ m, sport, at: Math.min(at, now), dur, pace }], dev: "Strava screenshot" };
+        const mmss = per => { const x = Math.round(per / mps); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); };
+        const pace = sport === "bike" ? `${(mps * 2.23694).toFixed(1)} mph` : sport === "swim" ? `${mmss(91.44)} /100yd` : `${mmss(1609.344)} /mi`;
+        if (mps > LIM[0]) return { error: `That works out to ${pace}, faster than any human ${sport === "bike" ? "rides" : sport === "swim" ? "swims" : "runs"} — check the screenshot shows the right distance and time.` };
+        return { workouts: [{ m, sport, at: Math.min(at, now), dur, pace }], dev: "Screenshot" };
       }
       async function chReadShot(file) {
         const [T, px] = await Promise.all([chOcr(), chShotPixels(file)]);
@@ -4071,7 +4072,7 @@
           </div>
         );
       }
-      const chSrcText = x => !x ? "Other" : x.src === "shot" ? "Strava screenshot" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
+      const chSrcText = x => !x ? "Other" : x.src === "shot" ? "Screenshot" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
       const CH_KIND = { swim: { label: "Swim", icon: "🏊", colour: TM.swim }, bike: { label: "Bike", icon: "🚴", colour: TM.bike }, run: { label: "Run", icon: "🏃", colour: TM.run } };
       const CH_DIV_PRESETS = [
@@ -4415,13 +4416,14 @@
         }
         // A file the athlete exported from their own platform. Everything that
         // counts — how far, when, how long — comes out of the file, not a text box.
-        async function importFile(file, shot) {
+        async function importFile(file, shot, practice) {
           if (!file) return;
           setMsg(shot ? "Reading your screenshot… (the first time takes a few seconds)" : "Reading " + file.name + "…");
           let res;
           try { res = shot ? await chReadShot(file) : parseActivityFile(file.name, await file.arrayBuffer()); }
           catch (er) { setMsg("Couldn't read that " + (shot ? "screenshot" : "file") + ": " + er.message); return; }
           if (res.error) { setMsg(res.error); return; }
+          if (practice) { const w = res.workouts[0]; setMsg("✓ Read it: " + (CH_KIND[w.sport] ? CH_KIND[w.sport].label.toLowerCase() : w.sport) + ", " + chFmt(w.m, unit) + ", " + chDur(w.dur) + " (" + w.pace + "), " + chWhen(w.at) + ". That was a practice, so nothing is saved. From " + chDay(c.startAt) + " it counts."); return; }
           const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
           if (res.hash && mine.some(x => x.fh === res.hash)) { setMsg(shot ? "You've added that screenshot already." : "You've added that exact file already."); return; }
           const found = res.workouts.map((w, i) => {
@@ -4435,7 +4437,7 @@
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
           });
           setEntry(null); setMsg("");
-          setImp({ name: shot ? "your Strava screenshot" : file.name.slice(0, 60), dev: res.dev || "", hash: res.hash, rows: found, src: shot ? "shot" : "file" });
+          setImp({ name: shot ? "your screenshot" : file.name.slice(0, 60), dev: res.dev || "", hash: res.hash, rows: found, src: shot ? "shot" : "file" });
         }
         async function saveImport() {
           const use = imp.rows.filter(r => r.use && !r.bad);
@@ -4573,7 +4575,7 @@
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
               <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
-              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📸 You'll need Strava — the free version is fine. After each workout, add a screenshot of it from the Strava app (or its exported file). Nothing else counts for this challenge.</div>}
+              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📸 After each workout, add a screenshot of it from any app — Strava, Garmin Connect, Apple Fitness, Coros and so on — showing the sport, distance, time, pace and date. Nothing typed in counts.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
                 <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "", terms: !!(v.terms && v.terms.checked) }); }} style={{ marginTop: 10 }}>
@@ -4601,7 +4603,7 @@
                     <summary style={{ cursor: "pointer", fontWeight: 700 }}>Read the challenge terms</summary>
                     <ul style={{ margin: "6px 0 0", paddingLeft: 20, lineHeight: 1.5 }}>
                       <li>Everyone in {c.name || "this challenge"} can see your name, bib number, {goal ? "division, and how far along you are in each sport" : "total distance"} — and whether you've finished.</li>
-                      <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a Strava screenshot or file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
+                      <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a workout screenshot or file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
                       <li>Activities count only between {chDay(c.startAt)} and {chDay(c.endAt)}. The host can remove anything that doesn't belong.</li>
                       <li>When you finish, your certificate and a sheet of your results {CH_EMAIL_LIVE ? "are sent to the email on your account" : "are ready to download here"}.</li>
                       <li>You can leave at any time: the host removes you, or you delete your account in Profile. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</li>
@@ -4671,8 +4673,8 @@
                 {CH_STRAVA_LIVE && !me.strava && <div style={TM_CAPTION}>Connect once and every run, ride and swim you save in Strava during the challenge is added for you. Or add each one from a file:</div>}
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true); }} />
-                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a Strava screenshot</button>
-                <div style={TM_CAPTION}>Open the workout in the Strava app and take a screenshot showing the title, the date and the distance. The app reads the numbers off it — nothing to type. Only Strava screenshots work.</div>
+                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a workout screenshot</button>
+                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. The numbers are read off it — nothing to type.</div>
                 <div style={{ ...TM_LABEL, marginTop: 6 }}>Or add the workout's file</div>
                 <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📂 Add from a file</button>
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
@@ -4691,7 +4693,15 @@
                   style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📝 Type in {goal ? "an activity" : "a run"}</button>}
               </div>
             )}
-            {phase === "before" && <div style={{ ...rowStyle(), marginTop: 12, fontWeight: 700 }}>You're in! Activities count from {chWhen(c.startAt)}.</div>}
+            {phase === "before" && (
+              <div style={{ ...rowStyle(), marginTop: 12 }}>
+                <div style={{ fontWeight: 800 }}>You're in! Workouts count from {chWhen(c.startAt)}.</div>
+                <div style={{ ...TM_CAPTION, marginTop: 4 }}>From then, after each workout tap <b>📸 Add a workout screenshot</b> here and pick a screenshot of it from any app (Strava, Garmin Connect, Apple Fitness, Coros…) showing the sport, distance, time, pace and date.</div>
+                <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
+                  onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true, true); }} />
+                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}>📸 Practise with a screenshot (nothing is saved)</button>
+              </div>
+            )}
             {phase === "ended" && <div style={{ ...rowStyle(), marginTop: 12, fontWeight: 700 }}>The challenge is over — no more activities can be added.{goal && me.pledge ? " Look back at your pledge above — what did you prove?" : ""}</div>}
 
             {run && (
