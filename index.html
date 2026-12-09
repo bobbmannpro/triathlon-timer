@@ -3919,7 +3919,7 @@
       // added twice. pend marks one typed in by hand while the host is vetting:
       // it doesn't count towards anything until they clear it.
       const CH_SOURCES = [["garmin", "Garmin"], ["apple", "Apple Watch"], ["wear", "Samsung / Wear OS"], ["phoneapp", "Phone app (Strava, Nike…)"], ["treadmill", "Treadmill / indoor"], ["pool", "Pool / lap count"], ["other", "Other"]];
-      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Screenshot" };
+      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Screenshot", host: "Added by a host" };
       // What an activity is backed by. A file exported from the athlete's own
       // platform, this phone's GPS or the Timeathon watch app is proof in itself;
       // a figure typed in by hand is their word for it, which a host running a
@@ -4379,7 +4379,7 @@
         const realPhase = !c.startAt || !c.endAt ? "unset" : now < c.startAt ? "before" : now > c.endAt ? "ended" : "on";
         // Host test: before the start, the host can try adding workouts on their own bib
         // (any date). Only the host's own entries; delete the test bib before launch.
-        const hostTest = realPhase === "before" && !!currentUser && c.hostUid === currentUser.uid && !!(c.entrants && c.entrants[currentUser.uid]);
+        const hostTest = realPhase === "before" && !!currentUser && (c.hostUid === currentUser.uid || !!(c.coHosts && c.coHosts[currentUser.uid])) && !!(c.entrants && c.entrants[currentUser.uid]);
         const phase = hostTest ? "on" : realPhase;
         const rows = chStandings(c);
         const me = currentUser ? rows.find(r => r.uid === currentUser.uid) : null;
@@ -4675,6 +4675,11 @@
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a workout screenshot</button>
                 <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. The numbers are read off it — nothing to type.</div>
+                <a href={"mailto:support@timeathon.com?subject=" + encodeURIComponent((c.name || "Challenge") + " · bib " + me.bib + " · " + me.name + " · screenshot won't go through") + "&body=" + encodeURIComponent("Attach the screenshot of your workout to this email and send it. A host will check it and add it for you.
+
+What went wrong (optional):
+")}
+                  style={{ ...TM_CAPTION, fontWeight: 800, color: TM.ink }}>Screenshot won't go through? 📧 Email it to the hosts and they'll add it for you.</a>
                 <div style={{ ...TM_LABEL, marginTop: 6 }}>Or add the workout's file</div>
                 <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📂 Add from a file</button>
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
@@ -4685,7 +4690,7 @@
                     <li>Tap <b>Export Original</b> (works for every workout, pool and treadmill too).</li>
                     <li>Come back here, tap <b>Add from a file</b> and pick it.</li>
                   </ol>
-                  {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>Can't get a file for a workout? Message the host — they can add it for you.</div>}
+                  {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>Can't get a workout through? Email the screenshot to support@timeathon.com and a host will add it for you.</div>}
                 </details>
                 {!chFileOnly(c) && <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>}
                 {!chFileOnly(c) && goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
@@ -4981,6 +4986,25 @@
                       style={{ ...btnStyle(TM.live, true), minHeight: 34, padding: "0 10px", fontSize: 14 }}>Remove</button>
                   </div>
                 ))}
+                <details style={{ borderTop: `1px solid ${TM.line}`, paddingTop: 6, marginTop: 4 }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>+ Add a workout for {r.name} (from a screenshot they sent)</summary>
+                  <form onSubmit={async ev => { ev.preventDefault(); const v = ev.target.elements;
+                    const d = parseFloat(String(v.d.value).replace(",", ".")); if (!(d > 0)) { setMsg("Enter the distance."); return; }
+                    const m = Math.round(d * ({ yd: 0.9144, m: 1, km: 1000, mi: 1609.344 })[v.u.value]);
+                    const at = v.dt.value ? new Date(v.dt.value + "T12:00:00").getTime() : NaN;
+                    if (!(at >= c.startAt && at <= c.endAt)) { setMsg(`The date must be between ${chDay(c.startAt)} and ${chDay(c.endAt)}.`); return; }
+                    const p = String(v.t.value || "").split(":").map(Number).filter(x => !isNaN(x)); const dur = p.length ? p.reduce((s, x) => s * 60 + x, 0) * 1000 : null;
+                    try { await ref.child(`entrants/${r.uid}/entries`).push({ m, sport: goal ? v.sp.value : null, at, dur, src: "host", by: currentUser.uid, added: Date.now() });
+                      setMsg(`✓ Added ${chFmt(m, unit)} for ${r.name}`); ev.target.reset(); } catch (er) { setMsg("Couldn't save: " + er.message); } }}
+                    style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                    {goal && <select name="sp" style={{ ...inputS, flex: "1 1 90px" }}>{sports.map(s => <option key={s} value={s}>{CH_KIND[s].label}</option>)}</select>}
+                    <input name="d" inputMode="decimal" placeholder="Distance" required style={{ ...inputS, flex: "1 1 80px", minWidth: 0 }} />
+                    <select name="u" defaultValue={unit} style={{ ...inputS, flex: "0 0 70px" }}>{["mi", "km", "yd", "m"].map(u => <option key={u}>{u}</option>)}</select>
+                    <input name="t" placeholder="Time h:mm:ss" style={{ ...inputS, flex: "1 1 100px", minWidth: 0 }} />
+                    <input name="dt" type="date" required style={{ ...inputS, flex: "1 1 140px" }} />
+                    <button type="submit" style={{ ...btnStyle(TM.ink), minHeight: 44, flex: "1 1 100%" }}>Add for {r.name}</button>
+                  </form>
+                </details>
                 <button onClick={() => { if (confirm(`Take ${r.name} out of the challenge? Their activities go too.`)) ref.child("entrants/" + r.uid).remove().catch(e => setMsg(e.message)); }}
                   style={{ ...btnStyle(TM.live, true), minHeight: 36, marginTop: 8, fontSize: 14 }}>Remove entrant</button>
               </details>
