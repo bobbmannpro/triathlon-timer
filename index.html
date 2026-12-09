@@ -3963,21 +3963,25 @@
       }
       const CH_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
       // Turns the recognised text into one workout, or says why it can't.
-      function chParseShot(text, px, now = Date.now()) {
+      function chParseShot(text, px, now = Date.now(), fileAt = null) {
         const t = String(text || "").replace(/[|]/g, " "), low = t.toLowerCase();
+        // Indoor bikes: a bike trainer app (Zwift, Garmin, TrainerRoad, Rouvy…) or a photo of a
+        // spin bike's display (RPM, watts, resistance…). Those show distance and time, not always a pace.
+        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|\brpm\b|cadence|watts?\b|resistance|\blevel\b/i.test(t);
         // Any app's workout screen counts (Strava, Garmin Connect, Apple Fitness, Coros…),
         // as long as it shows the sport, distance, time, pace or speed, and the date.
-        if (!/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
+        if (!indoor && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
         // distance
         const num = v => parseFloat(String(v).replace(/,/g, ""));
-        let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i);
+        let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i)
+          || (indoor ? (m0 => m0 && [m0[0], m0[1], "mi"])(t.match(/\bdist(?:ance)?\b[^\d]{0,12}(\d{1,3}\.\d{1,2})/i)) : null);   // spin bike screens: "DIST 12.4" (miles)
         if (!dm) return { error: "Couldn't find the distance. Make sure it's in the screenshot." };
         const PER = { mi: 1609.344, km: 1000, yd: 0.9144, m: 1 };
         const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
         if (!(m > 0)) return { error: "Couldn't read the distance." };
         // sport
         const sport = /\bswim|\/100\s?(yd|m)\b|open water/i.test(t) || unitD === "yd" || unitD === "m" ? "swim"
-          : /\bride\b|\bcycl|\bbik(e|ing)\b|avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
+          : indoor || /\bride\b|\bcycl|\bbik(e|ing)\b|avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
           : /\brun\b|\/mi\b|\/km\b|\bpace\b/i.test(t) ? "run" : null;
         if (!sport) return { error: "Couldn't tell if it was a swim, bike or run. Include the workout's title or type in the screenshot." };
         if (/\bwalk\b|\bhike\b|e-?bike/i.test(t) && !/\brun\b|\bride\b|\bswim\b/i.test(t)) return { error: "Walks, hikes and e-bike rides don't count — only runs, rides and swims." };
@@ -4006,6 +4010,8 @@
             else if (dm2) { const y = dm2[3] ? +dm2[3] : today.getFullYear(); const d = new Date(y, CH_MONTHS.indexOf(dm2[2].toLowerCase()), +dm2[1], 12); if (!dm2[3] && d.getTime() > now + 86400000) d.setFullYear(y - 1); at = d.getTime(); }
             else if (wd) { const want = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[1].toLowerCase()); const d = new Date(today); while (d.getDay() !== want) d.setDate(d.getDate() - 1); at = d.getTime(); } }
         }
+        // A spin bike display has no date: use when the photo was taken.
+        if (!at && indoor && fileAt) at = fileAt;
         if (!at) return { error: "Couldn't find the date. Make sure the date (or \"Today\") is in the screenshot." };
         // start time of day ("at 1:39 PM")
         const st = t.match(/(?:\bat|@)\s*(\d{1,2}):(\d{2})\s*([ap])\.?m/i) || t.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?m\b/i);
@@ -4023,7 +4029,7 @@
         // Strava's dark mode reads better flipped to dark-on-light, and bigger.
         const prep = await (async () => { const url = URL.createObjectURL(file); try { const im = await chLoadImg(url); const k = Math.min(2, 1600 / im.width); const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); const g = cv.getContext("2d"); g.drawImage(im, 0, 0, cv.width, cv.height); const id = g.getImageData(0, 0, cv.width, cv.height), d = id.data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2]; const dark = sum / (d.length / 4) / 3 < 110; for (let i = 0; i < d.length; i += 4) { let y = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; if (dark) y = 255 - y; d[i] = d[i + 1] = d[i + 2] = y; } g.putImageData(id, 0, 0); return cv; } finally { URL.revokeObjectURL(url); } })();
         const r = await T.recognize(prep, "eng");
-        const out = chParseShot(r.data.text, px);
+        const out = chParseShot(r.data.text, px, Date.now(), file.lastModified || null);
         const buf = await file.arrayBuffer();
         out.hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf))).slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
         return out;
@@ -4674,7 +4680,7 @@
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a workout screenshot</button>
-                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. The numbers are read off it — nothing to type.</div>
+                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin. Spin bike? Take a photo of its display (distance and time) right when you finish. The numbers are read off it — nothing to type.</div>
                 <a href={"mailto:support@timeathon.com?subject=" + encodeURIComponent((c.name || "Challenge") + " · bib " + me.bib + " · " + me.name + " · screenshot won't go through") + "&body=" + encodeURIComponent("Attach the screenshot of your workout to this email and send it. A host will check it and add it for you.
 
 What went wrong (optional):
@@ -4701,7 +4707,7 @@ What went wrong (optional):
             {phase === "before" && (
               <div style={{ ...rowStyle(), marginTop: 12 }}>
                 <div style={{ fontWeight: 800 }}>You're in! Workouts count from {chWhen(c.startAt)}.</div>
-                <div style={{ ...TM_CAPTION, marginTop: 4 }}>From then, after each workout tap <b>📸 Add a workout screenshot</b> here and pick a screenshot of it from any app (Strava, Garmin Connect, Apple Fitness, Coros…) showing the sport, distance, time, pace and date.</div>
+                <div style={{ ...TM_CAPTION, marginTop: 4 }}>From then, after each workout tap <b>📸 Add a workout screenshot</b> here and pick a screenshot of it from any app (Strava, Garmin Connect, Apple Fitness, Coros…) showing the sport, distance, time, pace and date. Bike trainer: a Zwift or Garmin screenshot. Spin bike: a photo of the display (distance and time) taken when you finish.</div>
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}>📸 Practise with a screenshot (nothing is saved)</button>
