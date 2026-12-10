@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Endurance Experiment · Sport Speed Lab</title>
-<meta name="description" content="A month-long half or full Ironman-distance challenge, January 1–31, 2027. Watch the 42-second quick start and join.">
+<meta name="description" content="A month-long half or full Ironman-distance challenge, January 1–31, 2027. Log each workout with a screenshot from any fitness app.">
 <meta property="og:title" content="The Endurance Experiment · Jan 1–31, 2027">
-<meta property="og:description" content="Swim, bike and run a half or full Ironman distance over the month. Watch the quick start and join.">
+<meta property="og:description" content="Swim, bike and run a half or full Ironman distance over the month. Log each workout with a screenshot from any fitness app.">
 <meta property="og:image" content="https://timeathon.com/endure/09_cert.jpg">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&display=swap" rel="stylesheet">
 <style>
@@ -18,16 +18,17 @@ h1{font-weight:900;font-size:clamp(26px,8.2vw,44px);overflow-wrap:anywhere;line-
 .when{text-align:center;color:var(--gold);font-weight:800;margin:0 0 6px}
 .lead{text-align:center;color:var(--mut);margin:0 0 20px}
 .req{display:block;text-align:center;background:var(--alt);border-left:6px solid var(--bike);border-radius:6px;padding:10px 14px;font-weight:800;margin:0 0 22px}
-video{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:20px;border:7px solid var(--ink);background:#000}
 .cap{text-align:center;color:var(--mut);font-size:15px;margin:8px 0 26px}
 .join{display:block;text-align:center;background:var(--gold);color:#fff;text-decoration:none;font-weight:900;font-size:22px;padding:18px;border-radius:8px;margin:0 0 28px}
 .join:active{transform:translateY(1px)}
 h2{font-weight:900;font-size:22px;text-transform:uppercase;margin:0 0 12px;letter-spacing:.3px}
-ol{list-style:none;padding:0;margin:0 0 26px;counter-reset:s}
-ol li{counter-increment:s;position:relative;padding:12px 0 12px 54px;border-top:1px solid var(--line)}
-ol li::before{content:counter(s);position:absolute;left:0;top:12px;width:38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;font-weight:900;display:grid;place-items:center}
-ol b{display:block;font-size:19px}
-ol span{color:var(--mut);font-size:16px}
+.step{border-top:1px solid var(--line);padding:16px 0 20px}
+.step h3{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:900;margin:0 0 6px}
+.step h3::before{content:attr(data-n);flex:0 0 38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center}
+.step p{color:var(--mut);font-size:16px;margin:0 0 12px}
+.step img{display:block;width:100%;max-width:360px;margin:0 auto;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.box{background:var(--alt);border-radius:8px;padding:14px 16px;margin:0 0 26px;font-size:16px}
+.box ul{margin:6px 0 0;padding-left:20px}.box li{margin:3px 0}
 .dist{display:flex;gap:10px;margin:0 0 26px}
 .dist div{flex:1;border:3px solid var(--ink);border-radius:8px;padding:10px 12px}
 .dist b{display:block;font-size:17px}.dist span{font-size:14px;color:var(--mut)}
@@ -41,19 +42,9 @@ ol span{color:var(--mut);font-size:16px}
 <h1>The Endurance Experiment</h1>
 <p class="when">January 1 – 31, 2027</p>
 <p class="lead">Swim, bike and run a half or full Ironman distance over the month, at your own pace, in as many workouts as you like.</p>
-<span class="req">📱 Any fitness app works: Strava, Garmin, Apple, Coros…</span>
-
-<video src="quickstart.mp4" poster="03_bib.jpg" controls playsinline preload="metadata"></video>
-<p class="cap">42-second quick start</p>
+<span class="req">📱 Any fitness app works: Strava, Garmin, Apple, Samsung, Coros, Zwift…</span>
 
 <a class="join" href="https://timeathon.com/?challenge=ENDURE">Join the challenge →</a>
-
-<h2>How it works</h2>
-<ol>
-<li><b>Join</b><span>Tap Join, create your free account and pick your distance. You get your bib right away.</span></li>
-<li><b>Screenshot each workout</b><span>After every swim, ride or run from Jan 1, open it in your fitness app and take a screenshot showing the sport, date, distance, time and pace.</span></li>
-<li><b>Add it</b><span>Tap <b style="display:inline;font-size:inherit">Add a workout screenshot</b>. The app reads your numbers and your bars fill. Fill all three and you're a finisher.</span></li>
-</ol>
 
 <h2>Pick your distance</h2>
 <div class="dist">
@@ -61,11 +52,41 @@ ol span{color:var(--mut);font-size:16px}
 <div><b>Full</b><span>Swim 2.4 · Bike 112 · Run 26.2 mi</span></div>
 </div>
 
+<h2>How it works</h2>
+<div class="step"><h3 data-n="1">Join and get your bib</h3>
+<p>Tap <b>Join the challenge</b>, create your free account (or continue with Google or Apple) and pick the half or the full. Your bib is ready right away.</p>
+<img src="walk1_bib.jpg" alt="Your bib and progress bars" loading="lazy"></div>
+
+<div class="step"><h3 data-n="2">Try it before Jan 1</h3>
+<p>Tap <b>Practise with a screenshot</b> and pick any workout screenshot you already have. You'll see what the app reads. Nothing is saved.</p>
+<img src="walk2_practise.jpg" alt="Practising with a screenshot" loading="lazy"></div>
+
+<div class="step"><h3 data-n="3">After each workout, screenshot it</h3>
+<p>From January 1, open the workout in your fitness app, take a screenshot of the summary, then tap <b>Add a workout screenshot</b> and pick it.</p>
+<img src="walk3_add.jpg" alt="The Add a workout screenshot button" loading="lazy"></div>
+
+<div class="step"><h3 data-n="4">Check it and add it</h3>
+<p>The app reads the distance, time, sport and date off your screenshot. There's nothing to type. Check it's right and tap <b>Add to my challenge</b>.</p>
+<img src="walk4_check.jpg" alt="Checking the workout read from the screenshot" loading="lazy"></div>
+
+<div class="step"><h3 data-n="5">Watch your bars fill</h3>
+<p>Every workout adds to your swim, bike and run. Fill all three by January 31 and you're a finisher.</p>
+<img src="walk5_progress.jpg" alt="Progress bars part way through" loading="lazy"></div>
+
+<div class="step"><h3 data-n="6">Finish</h3>
+<p>Your certificate, a badge to share and a sheet of every workout unlock the moment you finish.</p>
+<img src="walk6_finisher.jpg" alt="Finisher screen" loading="lazy"></div>
+
+<h2>What counts</h2>
+<div class="box">Your screenshot needs to show:
+<ul><li>the sport: swim, bike or run</li><li>the distance</li><li>the time</li><li>the pace or speed</li><li>the date (January 1–31)</li></ul>
+<p style="margin:10px 0 0"><b>Bike trainer:</b> screenshot the ride in Zwift, Garmin or your trainer app.<br><b>Spin bike:</b> take a photo of the display (distance and time) when you finish.<br><b>Screenshot won't go through?</b> Email it to <a href="mailto:support@timeathon.com">support@timeathon.com</a> and we'll add it for you.</p></div>
+
 <h2>Finishers get</h2>
 <img class="cert" src="09_cert.jpg" alt="Sample finisher certificate">
 <p class="cap" style="margin-top:0">A certificate, a badge to share and a sheet of every workout.</p>
 
 <a class="join" href="https://timeathon.com/?challenge=ENDURE">Join the challenge →</a>
-<p class="foot">Runs, rides and swims only. Questions? Ask Sport Speed Lab.<br>Powered by <a href="https://timeathon.com">Timeathon</a></p>
+<p class="foot">Runs, rides and swims only. Walks, hikes and e-bike rides don't count.<br>Questions? Ask Sport Speed Lab.<br>Powered by <a href="https://timeathon.com">Timeathon</a></p>
 </main>
 </body></html>

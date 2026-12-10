@@ -4454,7 +4454,7 @@
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
           });
           setEntry(null); setMsg("");
-          setImp({ name: shot ? "your screenshot" : file.name.slice(0, 60), dev: res.dev || "", hash: res.hash, rows: found, src: shot ? "shot" : "file" });
+          setImp({ name: shot ? "your screenshot" : file.name.slice(0, 60), dev: shot ? "" : (res.dev || ""), hash: res.hash, rows: found, src: shot ? "shot" : "file" });
         }
         async function saveImport() {
           const use = imp.rows.filter(r => r.use && !r.bad);
