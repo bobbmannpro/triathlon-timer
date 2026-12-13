@@ -3919,7 +3919,7 @@
       // added twice. pend marks one typed in by hand while the host is vetting:
       // it doesn't count towards anything until they clear it.
       const CH_SOURCES = [["garmin", "Garmin"], ["apple", "Apple Watch"], ["wear", "Samsung / Wear OS"], ["phoneapp", "Phone app (Strava, Nike…)"], ["treadmill", "Treadmill / indoor"], ["pool", "Pool / lap count"], ["other", "Other"]];
-      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Screenshot", host: "Added by a host" };
+      const CH_SRC_LABEL = { ...Object.fromEntries(CH_SOURCES), gps: "This phone's GPS", watch: "Timeathon Garmin app", strava: "Strava", shot: "Screenshot", host: "Added by a host", spin: "Spin bike photo" };
       // What an activity is backed by. A file exported from the athlete's own
       // platform, this phone's GPS or the Timeathon watch app is proof in itself;
       // a figure typed in by hand is their word for it, which a host running a
@@ -3967,14 +3967,14 @@
         const t = String(text || "").replace(/[|]/g, " ").replace(/(\d)\s*([.,])\s+(\d)/g, "$1$2$3").replace(/(\d)\s+([.,])(\d)/g, "$1$2$3"), low = t.toLowerCase();
         // Indoor bikes: a bike trainer app (Zwift, Garmin, TrainerRoad, Rouvy…) or a photo of a
         // spin bike's display (RPM, watts, resistance…). Those show distance and time, not always a pace.
-        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
+        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|keiser|\btrip\b|\bkcal\b|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
         // Any app's workout screen counts (Strava, Garmin Connect, Apple Fitness, Coros…),
         // as long as it shows the sport, distance, time, pace or speed, and the date.
         if (!indoor && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
         // distance
         const num = v => parseFloat(String(v).replace(/,/g, ""));
         let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i)
-          || (indoor ? (m0 => m0 && [m0[0], m0[1], "mi"])(t.match(/\bdist(?:ance)?\b[^\d]{0,12}(\d{1,3}\.\d{1,2})/i)) : null);   // spin bike screens: "DIST 12.4" (miles)
+          || (indoor ? (m0 => m0 && [m0[0], m0[1], "mi"])(t.match(/\b(?:dist(?:ance)?|trip)\b[^\d]{0,12}(\d{1,3}\.\d{1,2})/i)) : null);   // spin bike screens: "DIST 12.4" (miles)
         if (!dm) return { error: "Couldn't find the distance. Make sure it's in the screenshot." };
         const PER = { mi: 1609.344, km: 1000, yd: 0.9144, m: 1 };
         const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
@@ -4319,7 +4319,8 @@
         const [find, setFind] = React.useState("");
         const [entry, setEntry] = React.useState(null);        // typed-in entry form
         const [imp, setImp] = React.useState(null);            // workouts read out of a file, waiting to be confirmed
-        const fileRef = React.useRef(null), shotRef = React.useRef(null);
+        const fileRef = React.useRef(null), shotRef = React.useRef(null), spinRef = React.useRef(null);
+        const [spin, setSpin] = React.useState(null);          // spin bike display photo, numbers to check
         const [run, setRun] = React.useState(null);            // phone GPS activity in progress
         const [watchTok, setWatchTok] = React.useState(null);  // this athlete's watch code for this challenge
         const [joinDiv, setJoinDiv] = React.useState(null);
@@ -4455,6 +4456,41 @@
           });
           setEntry(null); setMsg("");
           setImp({ name: shot ? "your screenshot" : file.name.slice(0, 60), dev: shot ? "" : (res.dev || ""), hash: res.hash, rows: found, src: shot ? "shot" : "file" });
+        }
+        // A spin bike's display: its digits are hard to read off a photo, so the athlete checks
+        // (or types) the distance and time from it. The photo is kept with the ride as proof.
+        async function spinPhoto(file) {
+          if (!file) return;
+          setMsg("Reading the display…");
+          let thumb = null, dist = "", time = "", fh = null;
+          try {
+            const url = URL.createObjectURL(file);
+            try { const im = await chLoadImg(url); const k = Math.min(1, 320 / im.width); const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); thumb = cv.toDataURL("image/jpeg", 0.6); }
+            finally { URL.revokeObjectURL(url); }
+            const r = await chReadShot(file).catch(() => ({}));
+            fh = r.hash || null;
+            const w = r.workouts && r.workouts[0];
+            if (w && w.sport === "bike") { dist = (w.m / 1609.344).toFixed(2).replace(/0$/, ""); time = chDur(w.dur); }
+          } catch (er) { setMsg("Couldn't open that photo: " + er.message); return; }
+          const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
+          if (fh && mine.some(x => x.fh === fh)) { setMsg("You've added that photo already."); return; }
+          setEntry(null); setImp(null);
+          setMsg(dist ? "" : "Type the distance and time from your display.");
+          setSpin({ thumb, fh, dist, time, at: Math.min(file.lastModified || Date.now(), Date.now()) });
+        }
+        async function saveSpin() {
+          const d = parseFloat(String(spin.dist).replace(",", "."));
+          if (!(d > 0)) { setMsg("Enter the distance from the display (TRIP or DIST)."); return; }
+          const p = String(spin.time || "").split(":").map(Number).filter(x => !isNaN(x));
+          const dur = p.length >= 2 ? p.reduce((a, x) => a * 60 + x, 0) * 1000 : null;
+          if (!dur) { setMsg("Enter the ride's time as minutes:seconds (like 45:10) or hours:minutes:seconds."); return; }
+          const m = Math.round(d * (spin.unit === "km" ? 1000 : 1609.344)), mph = (m / 1609.344) / (dur / 3600000);
+          if (mph > 40) { setMsg(`That works out to ${mph.toFixed(1)} mph — check the distance and time.`); return; }
+          if (!hostTest && (spin.at < c.startAt || spin.at > c.endAt)) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDay(c.startAt)} to ${chDay(c.endAt)} count.`); return; }
+          try {
+            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? "bike" : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, added: Date.now() });
+            setSpin(null); setMsg("✓ Added a " + chFmt(m, unit) + " spin ride");
+          } catch (er) { setMsg("Couldn't save: " + er.message); }
         }
         async function saveImport() {
           const use = imp.rows.filter(r => r.use && !r.bad);
@@ -4691,9 +4727,15 @@
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a workout screenshot</button>
-                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin. Spin bike? Take a photo of its display (distance and time) right when you finish. The numbers are read off it — nothing to type.</div>
+                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin. Spin bike? Use the spin bike button below. Everything else is read off the screenshot — nothing to type.</div>
                 <a href={"mailto:support@timeathon.com?subject=" + encodeURIComponent((c.name || "Challenge") + " · bib " + me.bib + " · " + me.name + " · screenshot won't go through") + "&body=" + encodeURIComponent("Attach the screenshot of your workout to this email and send it. A host will check it and add it for you.\n\nWhat went wrong (optional):\n")}
                   style={{ ...TM_CAPTION, fontWeight: 800, color: TM.ink }}>Screenshot won't go through? 📧 Email it to the hosts and they'll add it for you.</a>
+                {goal && sports.includes("bike") && (<>
+                  <input ref={spinRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }}
+                    onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; spinPhoto(f); }} />
+                  <button onClick={() => spinRef.current && spinRef.current.click()} style={{ ...btnStyle(TM.bike, true), minHeight: 52 }}>🚴 Spin bike: photo of the display</button>
+                  <div style={TM_CAPTION}>Right when you finish, take a photo of the bike's display showing the distance (TRIP or DIST) and the time. You check the numbers before it's added.</div>
+                </>)}
                 <div style={{ ...TM_LABEL, marginTop: 6 }}>Or add the workout's file</div>
                 <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📂 Add from a file</button>
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
@@ -4732,6 +4774,28 @@
                 <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                   <button onClick={() => stopRun(true)} style={{ ...btnStyle(TM.run), flex: 2, minHeight: 56 }}>■ Finish & save</button>
                   <button onClick={() => { if (confirm("Throw this away?")) stopRun(false); }} style={{ ...btnStyle(TM.ink, true), flex: 1, minHeight: 56 }}>Discard</button>
+                </div>
+              </div>
+            )}
+            {spin && (
+              <div style={{ ...rowStyle(TM.bike), marginTop: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 900 }}>🚴 Spin bike ride</div>
+                <div style={TM_CAPTION}>Photo taken {chWhen(spin.at)}. Check the numbers match your display.</div>
+                <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "flex-start" }}>
+                  {spin.thumb && <img src={spin.thumb} alt="Your display" style={{ width: 110, borderRadius: 6, border: `1px solid ${TM.line}` }} />}
+                  <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+                    <label><span style={TM_LABEL}>Distance (TRIP)</span>
+                      <div style={{ display: "flex", gap: 4 }}>
+                        <input value={spin.dist} onChange={e => setSpin({ ...spin, dist: e.target.value })} inputMode="decimal" placeholder="e.g. 12.4" style={{ ...inputS, width: "100%", minWidth: 0 }} />
+                        <select value={spin.unit || "mi"} onChange={e => setSpin({ ...spin, unit: e.target.value })} aria-label="Unit" style={{ ...inputS, width: 66, padding: "0 4px" }}><option>mi</option><option>km</option></select>
+                      </div></label>
+                    <label><span style={TM_LABEL}>Time</span>
+                      <input value={spin.time} onChange={e => setSpin({ ...spin, time: e.target.value })} placeholder="e.g. 45:10" style={{ ...inputS, width: "100%" }} /></label>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <button onClick={saveSpin} style={{ ...btnStyle(TM.ink), flex: 2, minHeight: 50 }}>Add to my challenge</button>
+                  <button onClick={() => { setSpin(null); setMsg(""); }} style={{ ...btnStyle(TM.ink, true), flex: 1, minHeight: 50 }}>Cancel</button>
                 </div>
               </div>
             )}
@@ -4995,7 +5059,7 @@
                 {r.pledge && <div style={{ ...TM_CAPTION, fontStyle: "italic", padding: "4px 0" }}>Pledge: {r.pledge}</div>}
                 {[...r.entries].sort((a, b) => b.at - a.at).map(x => (
                   <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: `1px solid ${TM.line}` }}>
-                    <div style={{ flex: 1, fontSize: 15 }}>{goal ? CH_KIND[x.sport].label + " " : ""}{chFmt(x.m, unit)}{x.dur ? ` · ${chDur(x.dur)}` : ""} · {chDay(x.at)} · {chProved(x) ? "✓ " : ""}{chSrcText(x)}{x.fn ? ` (${x.fn})` : ""}</div>
+                    <div style={{ flex: 1, fontSize: 15 }}>{goal ? CH_KIND[x.sport].label + " " : ""}{chFmt(x.m, unit)}{x.dur ? ` · ${chDur(x.dur)}` : ""} · {chDay(x.at)} · {chProved(x) ? "✓ " : ""}{chSrcText(x)}{x.fn ? ` (${x.fn})` : ""}{x.thumb && <a href={x.thumb} target="_blank" rel="noopener"><img src={x.thumb} alt="Display photo" style={{ display: "block", width: 90, marginTop: 4, borderRadius: 4 }} /></a>}</div>
                     <button onClick={() => { if (confirm(`Remove ${chFmt(x.m, unit)} from ${r.name}?`)) ref.child(`entrants/${r.uid}/entries/${x.id}`).remove().catch(e => setMsg(e.message)); }}
                       style={{ ...btnStyle(TM.live, true), minHeight: 34, padding: "0 10px", fontSize: 14 }}>Remove</button>
                   </div>
