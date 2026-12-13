@@ -3938,6 +3938,35 @@
       // export address for that number downloads the file in the athlete's browser,
       // signed in as them (no Strava API involved).
       const stravaActId = t => { const m = String(t || "").match(/strava\.com\/activities\/(\d{5,})/i); return m ? m[1] : null; };
+      // When a JPEG photo was taken, from its EXIF data (DateTimeOriginal, else DateTime),
+      // as the phone's local time. null when the photo carries none.
+      async function chPhotoTakenAt(file) {
+        try {
+          const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+          if (v.getUint16(0) !== 0xFFD8) return null;
+          let o = 2;
+          while (o + 4 < v.byteLength) {
+            const mk = v.getUint16(o), len = v.getUint16(o + 2);
+            if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {          // "Exif"
+              const t = o + 10, le = v.getUint16(t) === 0x4949;
+              const u16 = p => v.getUint16(t + p, le), u32 = p => v.getUint32(t + p, le);
+              const str = p => { let r = ""; for (let i = 0; i < 19; i++) r += String.fromCharCode(v.getUint8(t + p + i)); return r; };
+              const scan = (ifd, tags) => { const n = u16(ifd), out = {}; for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12, tag = u16(e); if (tags.includes(tag)) out[tag] = u32(e + 8); } return out; };
+              const ifd0 = scan(u32(4), [0x0132, 0x8769]);
+              const sub = ifd0[0x8769] ? scan(ifd0[0x8769], [0x9003, 0x9004]) : {};
+              const at = sub[0x9003] || sub[0x9004] || ifd0[0x0132];
+              if (!at) return null;
+              const m = str(at).match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+              if (!m) return null;
+              const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+              return isNaN(d) ? null : d;
+            }
+            if ((mk & 0xFF00) !== 0xFF00) return null;
+            o += 2 + len;
+          }
+        } catch (_) {}
+        return null;
+      }
       // ── Strava screenshot reader ──
       // Reads a screenshot of a Strava activity on the phone (text recognition runs in
       // the browser; the picture never leaves the phone). It must look like Strava:
@@ -4476,7 +4505,8 @@
           if (fh && mine.some(x => x.fh === fh)) { setMsg("You've added that photo already."); return; }
           setEntry(null); setImp(null);
           setMsg(dist ? "" : "Type the distance and time from your display.");
-          setSpin({ thumb, fh, dist, time, at: Math.min(file.lastModified || Date.now(), Date.now()) });
+          const taken = await chPhotoTakenAt(file);
+          setSpin({ thumb, fh, dist, time, exif: !!taken, at: Math.min(taken || file.lastModified || Date.now(), Date.now()) });
         }
         async function saveSpin() {
           const d = parseFloat(String(spin.dist).replace(",", "."));
@@ -4488,7 +4518,7 @@
           if (mph > 40) { setMsg(`That works out to ${mph.toFixed(1)} mph — check the distance and time.`); return; }
           if (!hostTest && (spin.at < c.startAt || spin.at > c.endAt)) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDay(c.startAt)} to ${chDay(c.endAt)} count.`); return; }
           try {
-            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? "bike" : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, added: Date.now() });
+            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? "bike" : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, exif: spin.exif || null, added: Date.now() });
             setSpin(null); setMsg("✓ Added a " + chFmt(m, unit) + " spin ride");
           } catch (er) { setMsg("Couldn't save: " + er.message); }
         }
@@ -4780,7 +4810,7 @@
             {spin && (
               <div style={{ ...rowStyle(TM.bike), marginTop: 14 }}>
                 <div style={{ fontSize: 18, fontWeight: 900 }}>🚴 Spin bike ride</div>
-                <div style={TM_CAPTION}>Photo taken {chWhen(spin.at)}. Check the numbers match your display.</div>
+                <div style={TM_CAPTION}>Photo taken <b>{chWhen(spin.at)}</b>{spin.exif ? " (from the photo itself)" : ""}. Only photos taken between {chDay(c.startAt)} and {chDay(c.endAt)} count. Check the numbers match your display.</div>
                 <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "flex-start" }}>
                   {spin.thumb && <img src={spin.thumb} alt="Your display" style={{ width: 110, borderRadius: 6, border: `1px solid ${TM.line}` }} />}
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
