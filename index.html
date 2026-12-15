@@ -7672,6 +7672,11 @@
               rtdb.ref(`liveRaces/${c}/registrations/${uid}`).remove().catch(() => {}),
               rtdb.ref(`raceContacts/${c}/${uid}`).remove().catch(() => {}),
             ]));
+            // Their challenge sign-ups and workouts go too (the terms say they can leave).
+            try {
+              const joinedCh = Object.keys((await rtdb.ref("users/" + uid + "/joinedChallenges").once("value")).val() || {});
+              await Promise.all(joinedCh.map(c => rtdb.ref(`challenges/${c}/entrants/${uid}`).remove().catch(() => {})));
+            } catch (_) {}
             await rtdb.ref("users/" + uid).remove();
             try { Object.keys(localStorage).filter(k => /^(tri-|tm-|lap-mine-|bike-)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (_) {}
             await u.delete();

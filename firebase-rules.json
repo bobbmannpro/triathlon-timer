@@ -2,9 +2,9 @@
   "rules": {
     "watchTokens": {
       "$token": {
-        ".read": true,
+        ".read": "data.child('expiresAt').exists() ? data.child('expiresAt').val() > now : (data.child('challenge').exists() && root.child('challenges').child(data.child('challenge').val() + '').child('endAt').val() + 86400000 > now)",
         ".write": "auth != null && (!data.exists() ? newData.child('createdBy').val() === auth.uid : (data.child('createdBy').val() === auth.uid || !data.child('createdBy').exists() || root.child('liveRaces').child(data.child('raceCode').val() + '').child('publishedBy').val() === auth.uid))",
-        ".validate": "!newData.child('uid').exists() || newData.child('uid').val() === auth.uid || newData.child('uid').val() === data.child('uid').val()",
+        ".validate": "(!newData.child('uid').exists() || newData.child('uid').val() === auth.uid || newData.child('uid').val() === data.child('uid').val()) && (!newData.child('expiresAt').exists() || (newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() <= now + 43800000)) && (newData.child('expiresAt').exists() || newData.child('challenge').exists())",
         "race": {
           ".write": "auth != null && (root.child('watchTokens').child($token).child('createdBy').val() === auth.uid || root.child('liveRaces').child(root.child('watchTokens').child($token).child('raceCode').val() + '').child('publishedBy').val() === auth.uid)"
         }
@@ -35,27 +35,36 @@
         "athletes": {
           "$idx": {
             "gps": {
-              ".write": "root.child('liveRaces').child($code).child('status').val() === 'live'"
+              ".write": "root.child('liveRaces').child($code).child('status').val() === 'live' && ((auth != null && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid) || !data.child('phone').exists())) || (newData.child('tok').exists() && root.child('watchTokens').child(newData.child('tok').val() + '').child('raceCode').val() === $code && root.child('watchTokens').child(newData.child('tok').val() + '').child('athIdx').val() + '' === $idx && root.child('watchTokens').child(newData.child('tok').val() + '').child('expiresAt').val() > now))",
+              "phone": {
+                ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || !data.exists() || data.child('uid').val() === auth.uid)",
+                ".validate": "!newData.exists() || newData.child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid"
+              },
+              "counters": {
+                "$uid": {
+                  ".write": "auth != null && auth.uid === $uid && root.child('liveRaces').child($code).child('status').val() === 'live'"
+                }
+              }
             },
             "splits": {
               "$seg": {
-                ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live'"
+                ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid))"
               }
             },
             "startOffset": {
-              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live'"
+              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid))"
             },
             "started": {
-              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live'"
+              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid))"
             },
             "finished": {
-              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live'"
+              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid))"
             },
             "trainer": {
-              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live'"
+              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid))"
             },
             "hr": {
-              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live'"
+              ".write": "auth != null && root.child('liveRaces').child($code).child('status').val() === 'live' && (root.child('liveRaces').child($code).child('publishedBy').val() === auth.uid || (root.child('liveRaces').child($code).child('athletes').child($idx).child('uid').val() === auth.uid || root.child('liveRaces').child($code).child('athletes').child($idx).child('gps').child('phone').child('uid').val() === auth.uid))"
             }
           }
         }
@@ -234,12 +243,12 @@
         },
         "entrants": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('challenges').child($code).child('status').val() === 'open' && now < root.child('challenges').child($code).child('endAt').val()",
+            ".write": "auth != null && auth.uid === $uid && ((!data.exists() && root.child('challenges').child($code).child('status').val() === 'open' && now < root.child('challenges').child($code).child('endAt').val()) || !newData.exists())",
             ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('bib').isNumber())",
             "entries": {
               "$id": {
                 ".write": "((auth != null && auth.uid === $uid && auth.uid === root.child('challenges').child($code).child('hostUid').val()) && now <= root.child('challenges').child($code).child('endAt').val()) || (now >= root.child('challenges').child($code).child('startAt').val() && now <= root.child('challenges').child($code).child('endAt').val() && ((auth != null && auth.uid === $uid) || (!data.exists() && newData.child('tok').exists() && root.child('watchTokens').child(newData.child('tok').val() + '').child('uid').val() === $uid && root.child('watchTokens').child(newData.child('tok').val() + '').child('challenge').val() === $code)))",
-                ".validate": "!newData.exists() || (newData.child('m').isNumber() && newData.child('m').val() > 0 && newData.child('m').val() <= 200000 && newData.child('at').isNumber() && (newData.child('at').val() >= root.child('challenges').child($code).child('startAt').val() - 86400000 || (auth != null && auth.uid === $uid && auth.uid === root.child('challenges').child($code).child('hostUid').val())) && newData.child('at').val() <= now + 60000)"
+                ".validate": "!newData.exists() || (auth != null && (root.child('challenges').child($code).child('hostUid').val() === auth.uid || root.child('challenges').child($code).child('coHosts').child(auth.uid).exists())) || (newData.child('m').isNumber() && newData.child('m').val() > 0 && newData.child('m').val() <= 200000 && newData.child('at').isNumber() && (newData.child('at').val() >= root.child('challenges').child($code).child('startAt').val() - 86400000 || (auth != null && auth.uid === $uid && auth.uid === root.child('challenges').child($code).child('hostUid').val())) && newData.child('at').val() <= now + 60000) && (root.child('challenges').child($code).child('proof').val() !== 'file' || newData.child('pend').val() === true || (newData.child('src').val() === 'shot' || newData.child('src').val() === 'file' || newData.child('src').val() === 'gps' || newData.child('src').val() === 'watch' || newData.child('src').val() === 'strava' || newData.child('src').val() === 'spin')) && (!data.child('pend').exists() || newData.child('pend').val() === true)"
               }
             },
             "live": {
