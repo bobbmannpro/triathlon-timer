@@ -139,6 +139,24 @@
       .tm-tile.next { box-shadow: 0 3px 0 rgba(0,0,0,0.35); transform: translateY(-1px); }
       .tm-tile.next:active { box-shadow: 0 0 0 rgba(0,0,0,0.35); transform: translateY(2px); }
       .tm-lane { height: 3px; background: var(--tm-ink); }
+      /* Challenge: a paper bib with four safety-pin holes. */
+      .tm-chbib { position: relative; background: var(--tm-card); border: 3px solid var(--tm-ink); border-radius: 10px;
+                  overflow: hidden; box-shadow: 0 3px 0 rgba(90,70,40,0.18); }
+      .tm-chbib .pin { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--tm-bg);
+                       border: 2px solid var(--tm-line); }
+      .tm-chtabs { display: flex; gap: 4px; border-bottom: 2px solid var(--tm-line); margin: 14px 0 12px; }
+      .tm-chtab { flex: 1; background: none; border: none; border-bottom: 4px solid transparent; margin-bottom: -2px;
+                  min-height: 46px; padding: 0 6px; font-family: var(--tm-font); font-weight: 800; font-size: 16px;
+                  color: var(--tm-ink-muted); cursor: pointer; }
+      .tm-chtab[aria-selected="true"] { color: var(--tm-ink); border-bottom-color: var(--tm-ink); }
+      .tm-chadd { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px;
+                  min-height: 96px; padding: 12px; border-radius: 8px; border: 2px solid var(--tm-line);
+                  border-top: 6px solid var(--tm-ink); background: var(--tm-card); color: var(--tm-ink); cursor: pointer;
+                  font-family: var(--tm-font); font-weight: 800; font-size: 16px; text-align: left;
+                  box-shadow: 0 2px 0 rgba(90,70,40,0.10); }
+      .tm-chadd:active { transform: translateY(2px); box-shadow: none; }
+      .tm-chicon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+                   border-radius: 7px; color: #FFFFFF; flex-shrink: 0; }
       /* Google's map terms: its name stays visible on any map using its tiles. */
       .leaflet-container:has(img[src*="tile.googleapis.com"])::after {
         content: "Google"; position: absolute; left: 8px; bottom: 6px; z-index: 800; pointer-events: none;
@@ -1253,6 +1271,15 @@
         mail: "M3 5h18v14H3zM3 7l9 6 9-6",
         eye: "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6z",
         sensor: "M12 10.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8",
+        camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 10.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7z",
+        file: "M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6",
+        pen: "M4 20l4-1 11-11-3-3L5 16zM14 6l3 3",
+        pin: "M12 21s-6-6-6-11a6 6 0 1112 0c0 5-6 11-6 11zM12 7.5a2.5 2.5 0 110 5 2.5 2.5 0 010-5z",
+        book: "M4 19a2 2 0 012-2h13V3H6a2 2 0 00-2 2zM4 19a2 2 0 002 2h13M8 7h7",
+        share: "M12 3v12M7 8l5-5 5 5M5 13v7h14v-7",
+        print: "M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z",
+        save: "M12 3v12M7 10l5 5 5-5M5 20h14",
+        sheet: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
       };
       function LineIcon({ name, size = 18, sw = 2.4 }) {
         return (
@@ -3968,6 +3995,8 @@
       const chProved = x => x && (x.src === "file" || x.src === "gps" || x.src === "watch" || x.src === "strava" || x.src === "shot");
       const stravaCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
       const chFileOnly = c => !!c && c.proof === "file";
+      // Step-by-step pages with pictures, for challenges that have one.
+      const CH_WALKTHROUGH = { ENDURE: "https://timeathon.com/endure/" };
       // Strava's Share → Copy Link gives strava.com/activities/<number>; Strava's own
       // export address for that number downloads the file in the athlete's browser,
       // signed in as them (no Strava API involved).
@@ -4362,16 +4391,21 @@
         w.document.write(`<!doctype html><title>${escHtml(title)}</title><style>@page{size:landscape;margin:0.4in}body{margin:0}img{width:100%}</style><img src="${url}" onload="setTimeout(()=>print(),300)">`);
         w.document.close();
       }
-      function ChBar({ value, goal, colour, label, unit }) {
+      function ChBar({ value, goal, colour, label, unit, sport }) {
         const pct = goal > 0 && value > 0 ? Math.min(1, (value + 10) / goal) : 0;   // empty at zero; 10 m of slack only once something is logged
         return (
-          <div style={{ marginTop: 6 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, fontWeight: 800 }}>
-              <span style={{ color: colour }}>{label}</span>
-              <span>{chDist(value, unit).toFixed(1)} / {chDist(goal, unit).toFixed(1)} {unit === "km" ? "km" : "mi"}{pct >= 1 ? " ✓" : ""}</span>
+          <div style={{ ...rowStyle(colour), marginTop: 8, padding: "10px 12px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {sport && LINE_ICON[sport] && <span style={{ color: colour }}><LineIcon name={sport} size={20} /></span>}
+              <span style={{ fontFamily: "var(--tm-font)", fontWeight: 900, fontSize: 16, color: colour, flex: 1 }}>{label}</span>
+              {pct >= 1
+                ? <span style={{ background: TM.run, color: "#FFFFFF", borderRadius: 999, padding: "2px 10px", fontSize: 13, fontWeight: 900, letterSpacing: 0.6 }}>✓ DONE</span>
+                : <span style={{ fontSize: 14, fontWeight: 800, color: TM.inkMuted }}>{Math.floor(pct * 100)}%</span>}
             </div>
-            <div style={{ height: 10, background: TM.bgAlt, borderRadius: 5, overflow: "hidden", marginTop: 3 }}>
-              <div style={{ width: (pct * 100).toFixed(1) + "%", height: "100%", background: colour }} />
+            <div style={{ ...TM_NUM, fontSize: 26, lineHeight: 1.1, marginTop: 2 }}>{chDist(value, unit).toFixed(1)}<span style={{ fontSize: 16, color: TM.inkMuted }}> / {chDist(goal, unit).toFixed(1)} {unit === "km" ? "km" : "mi"}</span></div>
+            <div style={{ height: 12, background: TM.bgAlt, borderRadius: 3, overflow: "hidden", marginTop: 6 }}>
+              <div style={{ width: (pct * 100).toFixed(1) + "%", height: "100%",
+                            background: `repeating-linear-gradient(135deg, ${colour} 0 9px, ${colour}CC 9px 18px)` }} />
             </div>
           </div>
         );
@@ -4652,13 +4686,13 @@
         ) : null;
         // everyone's miles together
         const community = goal && rows.length ? (
-          <div style={{ ...rowStyle(), marginBottom: 12 }}>
-            <div style={TM_LABEL}>Community · {rows.length} {rows.length === 1 ? "athlete" : "athletes"} · {finishers.length} {finishers.length === 1 ? "finisher" : "finishers"}</div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ background: TM.ink, color: "#FFFFFF", borderRadius: 10, padding: "14px 16px 12px", marginBottom: 12, overflow: "hidden" }}>
+            <div style={{ fontFamily: "var(--tm-font)", fontWeight: 800, fontSize: 13, letterSpacing: 1.2, color: TM.clockInk }}>EVERYONE SO FAR · {rows.length} {rows.length === 1 ? "ATHLETE" : "ATHLETES"} · {finishers.length} {finishers.length === 1 ? "FINISHER" : "FINISHERS"}</div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
               {sports.map(s => (
-                <div key={s} style={{ flex: 1, minWidth: 90 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: CH_KIND[s].colour }}>{CH_KIND[s].icon} {CH_KIND[s].label.toUpperCase()}</div>
-                  <div style={{ fontSize: 22, fontWeight: 900 }}>{chDist(rows.reduce((t, r) => t + (r.bySport[s] || 0), 0), unit).toFixed(1)} {unit}</div>
+                <div key={s} style={{ flex: 1, minWidth: 90, borderTop: `5px solid ${CH_KIND[s].colour}`, paddingTop: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 800, letterSpacing: 0.8 }}><LineIcon name={s} size={16} /> {CH_KIND[s].label.toUpperCase()}</div>
+                  <div style={{ ...TM_NUM, fontSize: 28, color: "#FFFFFF" }}>{chDist(rows.reduce((t, r) => t + (r.bySport[s] || 0), 0), unit).toFixed(1)}<span style={{ fontSize: 15 }}> {unit}</span></div>
                 </div>
               ))}
             </div>
@@ -4684,12 +4718,17 @@
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {shown.map(r => goal ? (
                 <div key={r.uid} style={{ ...rowStyle(r.finished ? TM.run : undefined), padding: "10px 12px", outline: me && me.uid === r.uid ? `3px solid ${TM.swim}` : "none" }}>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                    <div style={{ flex: 1, minWidth: 0, fontSize: 17, fontWeight: 800, overflowWrap: "anywhere" }}>{r.name} <span style={{ color: TM.warn }}>#{r.bib}</span></div>
-                    <div style={{ fontSize: 18, fontWeight: 900, whiteSpace: "nowrap", color: r.finished ? TM.run : TM.ink }}>{r.finished ? "✓ FINISHER" : Math.floor(r.pct * 100) + "%"}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span className="tm-bibno" aria-label={"Bib " + r.bib}>{r.bib}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 17, fontWeight: 800, overflowWrap: "anywhere" }}>{r.name}</div>
+                      <div style={TM_CAPTION}>{r.division && r.division.name}{r.finished && r.finishedAt ? ` · finished ${chDay(r.finishedAt)}` : ""}{r.live ? " · ● out now" : ""}</div>
+                    </div>
+                    {r.finished
+                      ? <div style={{ background: TM.run, color: "#FFFFFF", fontFamily: "var(--tm-font)", fontSize: 14, fontWeight: 900, letterSpacing: 0.8, padding: "5px 10px", borderRadius: 4, whiteSpace: "nowrap" }}>✓ FINISHER</div>
+                      : <div style={{ ...TM_NUM, fontSize: 24, whiteSpace: "nowrap" }}>{Math.floor(r.pct * 100)}%</div>}
                   </div>
-                  <div style={TM_CAPTION}>{r.division && r.division.name}{r.finished && r.finishedAt ? ` · finished ${chDay(r.finishedAt)}` : ""}{r.live ? " · ● out now" : ""}</div>
-                  <div style={{ display: "flex", gap: 4, marginTop: 6 }}>
+                  <div style={{ display: "flex", gap: 4, marginTop: 8 }}>
                     {sports.filter(s => +((r.division && r.division.goals) || {})[s] > 0).map(s => {
                       const g2 = +r.division.goals[s] * per, p = Math.min(1, ((r.bySport[s] || 0) + 10) / g2);
                       return <div key={s} title={CH_KIND[s].label} style={{ flex: 1, height: 8, background: TM.bgAlt, borderRadius: 4, overflow: "hidden" }}><div style={{ width: (p * 100) + "%", height: "100%", background: CH_KIND[s].colour }} /></div>;
@@ -4701,7 +4740,7 @@
                                           outline: me && me.uid === r.uid ? `3px solid ${TM.swim}` : "none" }}>
                   <div style={{ width: 42, textAlign: "center", fontSize: 22, fontWeight: 900 }}>{r.place ? (r.place <= 3 ? ["🥇", "🥈", "🥉"][r.place - 1] : r.place) : "–"}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 17, fontWeight: 800, overflowWrap: "anywhere" }}>{r.name} <span style={{ color: TM.warn, fontWeight: 800 }}>#{r.bib}</span></div>
+                    <div style={{ fontSize: 17, fontWeight: 800, overflowWrap: "anywhere", display: "flex", alignItems: "center", gap: 8 }}><span className="tm-bibno" style={{ height: 30, minWidth: 30, fontSize: 18 }} aria-label={"Bib " + r.bib}>{r.bib}</span>{r.name}</div>
                     <div style={TM_CAPTION}>{r.entries.length} {r.entries.length === 1 ? "activity" : "activities"}{r.live ? ` · ● running now (${chFmt(r.live.m, unit)})` : ""}</div>
                   </div>
                   <div style={{ fontSize: 20, fontWeight: 900, whiteSpace: "nowrap" }}>{chFmt(r.total, unit)}</div>
@@ -4765,36 +4804,39 @@
         })() : (
           <div>
             {themeBox}
-            <div style={{ ...rowStyle(me.finished ? TM.run : TM.warn), display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ textAlign: "center", minWidth: 90 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: 1.2 }}>BIB</div>
-                <div style={{ fontSize: 46, fontWeight: 900, lineHeight: 1 }}>{me.bib}</div>
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 18, fontWeight: 900, overflowWrap: "anywhere" }}>{me.name}</div>
-                {goal ? (<>
-                  <div style={TM_CAPTION}>{me.division && me.division.name}</div>
-                  <div style={{ fontSize: 26, fontWeight: 900, color: me.finished ? TM.run : TM.ink }}>{me.finished ? "✓ Finisher!" : Math.floor(me.pct * 100) + "% complete"}</div>
-                </>) : (<>
-                  <div style={{ fontSize: 26, fontWeight: 900 }}>{chFmt(me.total, unit)}</div>
+            <div className="tm-chbib" style={{ borderColor: me.finished ? TM.run : TM.ink }}>
+              <div className="tm-tape" aria-hidden="true" />
+              <span className="pin" style={{ top: 16, left: 12 }} /><span className="pin" style={{ top: 16, right: 12 }} />
+              <span className="pin" style={{ bottom: 12, left: 12 }} /><span className="pin" style={{ bottom: 12, right: 12 }} />
+              <div style={{ textAlign: "center", padding: "10px 34px 16px" }}>
+                <div style={{ fontFamily: "var(--tm-font)", fontSize: 13, fontWeight: 800, letterSpacing: 1.4, color: TM.inkMuted }}>{(c.name || "Challenge").toUpperCase()}</div>
+                <div style={{ ...TM_NUM, fontSize: 104, lineHeight: 0.92, margin: "4px 0 2px" }} aria-label={"Bib " + me.bib}>{me.bib}</div>
+                <div style={{ fontSize: 20, fontWeight: 900, overflowWrap: "anywhere" }}>{me.name}</div>
+                {goal ? (
+                  <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+                    {me.division && <span style={{ border: `2px solid ${TM.ink}`, borderRadius: 999, padding: "2px 12px", fontSize: 14, fontWeight: 800 }}>{me.division.name}</span>}
+                    <span style={{ fontFamily: "var(--tm-font)", fontSize: 20, fontWeight: 900, color: me.finished ? TM.run : TM.ink }}>{me.finished ? "✓ Finisher!" : Math.floor(me.pct * 100) + "% complete"}</span>
+                  </div>
+                ) : (<>
+                  <div style={{ ...TM_NUM, fontSize: 30, marginTop: 4 }}>{chFmt(me.total, unit)}</div>
                   <div style={TM_CAPTION}>{me.place ? `${chOrd(me.place)} of ${rows.length}` : "No distance yet"} · {me.entries.length} {me.entries.length === 1 ? "activity" : "activities"}</div>
                 </>)}
               </div>
             </div>
             {goal && me.division && (
-              <div style={{ ...rowStyle(), marginTop: 8 }}>
+              <div>
                 {sports.filter(s => +(me.division.goals || {})[s] > 0).map(s => (
-                  <ChBar key={s} value={me.bySport[s] || 0} goal={+me.division.goals[s] * per} colour={CH_KIND[s].colour} label={`${CH_KIND[s].icon} ${CH_KIND[s].label}`} unit={unit} />
+                  <ChBar key={s} value={me.bySport[s] || 0} goal={+me.division.goals[s] * per} colour={CH_KIND[s].colour} label={CH_KIND[s].label} sport={s} unit={unit} />
                 ))}
               </div>
             )}
             {me.pledge && <div style={{ ...rowStyle(), marginTop: 8, fontStyle: "italic" }}>“{c.prompt ? c.prompt.replace(/_+\.?\s*$/, "").replace(/\.\.\.$|…$/, "") : "I believe I can"} <b>{me.pledge}</b>”</div>}
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-              <button onClick={async () => chSaveOrShare(await drawChallengeBib(c, me), `${c.name || "Challenge"} bib ${me.bib}`, false)} style={{ ...btnStyle(TM.ink, true), minHeight: 42, flex: 1 }}>⬇ Save bib</button>
-              <button onClick={async () => chPrintImage(await drawChallengeBib(c, me), `Bib ${me.bib}`)} style={{ ...btnStyle(TM.ink, true), minHeight: 42, flex: 1 }}>🖨 Print bib</button>
+              <button onClick={async () => chSaveOrShare(await drawChallengeBib(c, me), `${c.name || "Challenge"} bib ${me.bib}`, false)} style={{ ...btnStyle(TM.ink, true), minHeight: 44, flex: 1, padding: "0 6px", fontSize: 15, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name="save" /> Save bib</button>
+              <button onClick={async () => chPrintImage(await drawChallengeBib(c, me), `Bib ${me.bib}`)} style={{ ...btnStyle(TM.ink, true), minHeight: 44, flex: 1, padding: "0 6px", fontSize: 15, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name="print" /> Print bib</button>
+              {me.entries.length > 0 && <button onClick={() => chPrintResults(c, me)} style={{ ...btnStyle(TM.ink, true), minHeight: 44, flex: 1, padding: "0 6px", fontSize: 15, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name="sheet" /> My sheet</button>}
               {(goal ? me.finished : phase === "ended") && <button onClick={async () => chSaveOrShare(await drawChallengeCert(c, me, rows.filter(r => r.total > 0).length), `${me.name} - ${c.name || "Challenge"}`, true)}
-                style={{ ...btnStyle(TM.warn), minHeight: 42, flex: "1 1 100%" }}>🏅 My certificate</button>}
-              {me.entries.length > 0 && <button onClick={() => chPrintResults(c, me)} style={{ ...btnStyle(TM.ink, true), minHeight: 42, flex: "1 1 100%" }}>📋 My results sheet</button>}
+                style={{ ...btnStyle(TM.warn), minHeight: 48, flex: "1 1 100%" }}>🏅 My certificate</button>}
               {goal && me.finished && <button onClick={async () => chSaveOrShare(await drawChallengeBadge(c, me), `${me.name} - finisher badge`, true)}
                 style={{ ...btnStyle(TM.ink), minHeight: 42, flex: "1 1 100%" }}>📣 Share my finisher badge</button>}
             </div>
@@ -4820,12 +4862,24 @@
                 {CH_STRAVA_LIVE && !me.strava && <div style={TM_CAPTION}>Connect once and every run, ride and swim you save in Strava during the challenge is added for you. Or add each one from a file:</div>}
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true); }} />
-                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), minHeight: 56 }}>📸 Add a workout screenshot</button>
+                <div style={{ ...TM_LABEL, marginTop: 4, marginBottom: 0, letterSpacing: 1.2 }}>ADD A WORKOUT</div>
+                <button onClick={() => shotRef.current && shotRef.current.click()}
+                  style={{ ...btnStyle(TM.warn), background: TM.clockInk, color: TM.ink, borderColor: TM.ink, borderWidth: 3, minHeight: 72, fontSize: 19,
+                           display: "flex", alignItems: "center", justifyContent: "center", gap: 10, boxShadow: "0 3px 0 rgba(0,0,0,0.35)" }}>
+                  <LineIcon name="camera" size={26} /> Add a workout screenshot</button>
                 <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin.{goal && sports.includes("bike") ? " Spin bike? Take a photo of the display (distance and time) when you finish and add it with the same button — right away or later from your photos; it counts for the day the photo was taken." : ""} Everything is read off the picture.</div>
                 <a href={"mailto:support@timeathon.com?subject=" + encodeURIComponent((c.name || "Challenge") + " · bib " + me.bib + " · " + me.name + " · screenshot won't go through") + "&body=" + encodeURIComponent("Attach the screenshot of your workout to this email and send it. A host will check it and add it for you.\n\nWhat went wrong (optional):\n")}
                   style={{ ...TM_CAPTION, fontWeight: 800, color: TM.ink }}>Screenshot won't go through? 📧 Email it to the hosts and they'll add it for you.</a>
-                <div style={{ ...TM_LABEL, marginTop: 6 }}>Or add the workout's file</div>
-                <button onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📂 Add from a file</button>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
+                  <button className="tm-chadd" onClick={() => fileRef.current && fileRef.current.click()}>
+                    <span className="tm-chicon" style={{ background: TM.ink }}><LineIcon name="file" size={20} /></span>Add from a file</button>
+                  {!chFileOnly(c) && <button className="tm-chadd" style={{ borderTopColor: TM.swim }} onClick={() => setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: sports[sports.length - 1], du: "" })}>
+                    <span className="tm-chicon" style={{ background: TM.swim }}><LineIcon name="pen" size={20} /></span>Type in {goal ? "an activity" : "a run"}</button>}
+                  {!chFileOnly(c) && <button id="ch-start-run" className="tm-chadd" style={{ borderTopColor: TM.run }} onClick={() => startRun("run")}>
+                    <span className="tm-chicon" style={{ background: TM.run }}><LineIcon name="run" size={20} /></span>Run now with GPS</button>}
+                  {!chFileOnly(c) && goal && sports.includes("bike") && <button className="tm-chadd" style={{ borderTopColor: TM.bike }} onClick={() => startRun("bike")}>
+                    <span className="tm-chicon" style={{ background: TM.bike }}><LineIcon name="bike" size={20} /></span>Ride now with GPS</button>}
+                </div>
                 <details style={{ ...rowStyle(), padding: "8px 12px" }}>
                   <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>How do I get the file? (on a computer)</summary>
                   <ol style={{ margin: "8px 0 0", paddingLeft: 22, fontSize: 15, lineHeight: 1.5 }}>
@@ -4836,10 +4890,9 @@
                   </ol>
                   {chFileOnly(c) && <div style={{ ...TM_CAPTION, marginTop: 6 }}>Can't get a workout through? Email the screenshot to support@timeathon.com and a host will add it for you.</div>}
                 </details>
-                {!chFileOnly(c) && <button id="ch-start-run" onClick={() => startRun("run")} style={{ ...btnStyle(TM.run), minHeight: 56 }}>📍 Run now with this phone's GPS</button>}
-                {!chFileOnly(c) && goal && sports.includes("bike") && <button onClick={() => startRun("bike")} style={{ ...btnStyle(TM.bike), minHeight: 56 }}>🚴 Ride now with this phone's GPS</button>}
-                {!chFileOnly(c) && <button onClick={() => setEntry({ dist: "", date: new Date().toLocaleDateString("en-CA"), time: "", src: "garmin", sport: sports[sports.length - 1], du: "" })}
-                  style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>📝 Type in {goal ? "an activity" : "a run"}</button>}
+                {CH_WALKTHROUGH[code] && <a href={CH_WALKTHROUGH[code]} target="_blank" rel="noopener"
+                  style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, color: TM.swim, textDecoration: "none", padding: "6px 0" }}>
+                  <LineIcon name="book" /> How it works, with pictures ↗</a>}
               </div>
             )}
             {phase === "before" && (
@@ -4849,6 +4902,9 @@
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}>📸 Practise with a screenshot (nothing is saved)</button>
+                {CH_WALKTHROUGH[code] && <a href={CH_WALKTHROUGH[code]} target="_blank" rel="noopener"
+                  style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, color: TM.swim, textDecoration: "none", marginTop: 10 }}>
+                  <LineIcon name="book" /> How it works, with pictures ↗</a>}
               </div>
             )}
             {phase === "ended" && <div style={{ ...rowStyle(), marginTop: 12, fontWeight: 700 }}>The challenge is over — no more activities can be added.{goal && me.pledge ? " Look back at your pledge above — what did you prove?" : ""}</div>}
@@ -4957,11 +5013,12 @@
 
             {(me.entries.length > 0 || me.pending.length > 0) && (
               <div style={{ marginTop: 16 }}>
-                <div style={TM_LABEL}>My activities</div>
+                <div style={{ ...TM_LABEL, letterSpacing: 1.2 }}>MY WORKOUTS</div>
                 {[...me.entries, ...me.pending].sort((a, b) => b.at - a.at).map(x => (
-                  <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: `1px solid ${TM.line}`, opacity: x.pend ? 0.6 : 1 }}>
+                  <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `2px solid ${TM.line}`, opacity: x.pend ? 0.6 : 1 }}>
+                    <span className="tm-chicon" title={(CH_KIND[x.sport] || CH_KIND.run).label} style={{ background: (CH_KIND[x.sport] || CH_KIND.run).colour }}><LineIcon name={CH_KIND[x.sport] ? x.sport : "run"} size={20} /></span>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 800 }}>{goal ? CH_KIND[x.sport].icon + " " : ""}{chFmt(x.m, unit)}{goal && x.sport === "swim" ? ` (${Math.round(x.m / 0.9144)} yd)` : ""}{x.dur ? ` · ${chDur(x.dur)}` : ""}</div>
+                      <div style={{ fontWeight: 800 }}>{goal ? CH_KIND[x.sport].label + " · " : ""}{chFmt(x.m, unit)}{goal && x.sport === "swim" ? ` (${Math.round(x.m / 0.9144)} yd)` : ""}{x.dur ? ` · ${chDur(x.dur)}` : ""}</div>
                       <div style={TM_CAPTION}>{chDay(x.at)} · {chSrcText(x)}{x.pend ? " · waiting for the host" : chProved(x) ? " · ✓" : ""}</div>
                     </div>
                     {phase === "on" && <button onClick={() => { if (confirm("Remove this activity?")) ref.child(`entrants/${currentUser.uid}/entries/${x.id}`).remove().catch(e => setMsg(e.message)); }}
@@ -5122,6 +5179,26 @@
                   try { await navigator.clipboard.writeText(url); setMsg("Link copied: " + url); } catch (_) { setMsg(url); }
                 }} style={{ ...btnStyle(TM.ink, true), minHeight: 46 }}>📤 Share link</button>
               </div>
+              <div style={{ ...TM_LABEL, marginTop: 12 }}>Invite people</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <a href={(() => {
+                  const join = "https://timeathon.com/?challenge=" + code, walk = CH_WALKTHROUGH[code];
+                  const dates = c.startAt && c.endAt ? `${chDay(c.startAt)} – ${chDay(c.endAt)}` : "";
+                  const subject = `Join ${c.name || "my challenge"}${dates ? ", " + dates : ""}`;
+                  const body = `Join ${c.name || "my challenge"} on Timeathon${dates ? ", " + dates : ""}.\n\n`
+                    + (walk ? `See how it works, step by step, with pictures:\n${walk}\n\n` : "")
+                    + `Sign up and get your bib here:\n${join}\n`;
+                  return "mailto:?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+                })()} style={{ ...btnStyle(TM.swim), background: TM.swim, borderColor: TM.swim, color: "#FFFFFF", minHeight: 48, flex: "1 1 100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, textDecoration: "none" }}>
+                  <LineIcon name="mail" /> Invite email</a>
+                <button onClick={async () => {
+                  const url = CH_WALKTHROUGH[code] || ("https://timeathon.com/?challenge=" + code);
+                  try { if (navigator.share) { await navigator.share({ title: c.name || "Challenge", text: `How to join ${c.name || "the challenge"}, step by step:`, url }); return; } } catch (_) { return; }
+                  try { await navigator.clipboard.writeText(url); setMsg("Walkthrough link copied: " + url); } catch (_) { setMsg(url); }
+                }} style={{ ...btnStyle(TM.warn), background: TM.clockInk, color: TM.ink, borderColor: TM.ink, minHeight: 48, flex: "1 1 100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                  <LineIcon name="book" /> Invite walkthrough</button>
+              </div>
+              <div style={{ ...TM_CAPTION, margin: "6px 0 8px" }}>{CH_WALKTHROUGH[code] ? "Invite email opens your mail app with the walkthrough and sign-up links filled in; you pick who it goes to. Invite walkthrough shares the step-by-step page." : "Invite email opens your mail app with the sign-up link filled in; you pick who it goes to. This challenge has no walkthrough page yet, so Invite walkthrough shares the sign-up link."}</div>
               <div style={TM_CAPTION}>Everyone who signs up gets the next bib number, to save or print. While open, the challenge is listed for athletes on the home screen.</div>
             </div>
             {msg && <div role="status" style={{ fontWeight: 800, margin: "8px 0" }}>{msg}</div>}
@@ -5186,13 +5263,14 @@
         return (
           <div style={{ padding: "0 16px 60px", maxWidth: 640, margin: "0 auto" }}>
             {onBack && <button onClick={onBack} style={{ ...btnStyle(TM.ink, true), marginTop: 8 }}>← {isHost ? "My races" : "Back"}</button>}
-            <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2, color: TM.warn, marginTop: 12 }}>CHALLENGE</div>
-            <h1 style={{ ...TM_DISPLAY, marginTop: 2, fontSize: 34 }}>{c.name || "Challenge"}</h1>
-            <div style={{ fontWeight: 800, color: phase === "on" ? TM.run : TM.inkMuted }}>{phaseLine}</div>
+            <div style={{ fontFamily: "var(--tm-font)", fontSize: 13, fontWeight: 800, letterSpacing: 1.4, color: TM.warn, marginTop: 14 }}>{c.org ? String(c.org).toUpperCase() + " · " : ""}CHALLENGE</div>
+            <h1 style={{ ...TM_DISPLAY, marginTop: 2, fontSize: 38, fontStretch: "70%" }}>{c.name || "Challenge"}</h1>
+            <div style={{ display: "inline-block", marginTop: 6, padding: "3px 10px", borderRadius: 4, fontWeight: 800, fontSize: 15,
+                          background: phase === "on" ? TM.run : TM.bgAlt, color: phase === "on" ? "#FFFFFF" : TM.ink }}>{phaseLine}</div>
             <div style={TM_CAPTION}>{goal ? divs.map(d => d.name).join(" or ") : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`} · {rows.length} {rows.length === 1 ? "entrant" : "entrants"}</div>
-            <div style={{ display: "flex", gap: 6, margin: "12px 0" }}>
-              {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} style={{ ...btnStyle(TM.ink, tab !== k), minHeight: 42, padding: "0 6px", fontSize: 15, flex: 1 }}>{l}</button>)}
-              {onPhotos && currentUser && <button onClick={() => onPhotos(code)} style={{ ...btnStyle(TM.swim, true), minHeight: 42, padding: "0 10px", fontSize: 15 }}>📷</button>}
+            <div className="tm-chtabs" role="tablist">
+              {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className="tm-chtab" onClick={() => setTab(k)}>{l}</button>)}
+              {onPhotos && currentUser && <button onClick={() => onPhotos(code)} aria-label="Photos" className="tm-chtab" style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: 6, color: TM.swim }}><LineIcon name="camera" /> Photos</button>}
             </div>
             {tab === "setup" && isHost && setupTab}
             {tab === "me" && myPanel}
