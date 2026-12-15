@@ -4901,7 +4901,8 @@
                 <div style={{ ...TM_CAPTION, marginTop: 4 }}>From then, after each workout tap <b>📸 Add a workout screenshot</b> here and pick a screenshot of it from any app (Strava, Garmin Connect, Apple Fitness, Coros…) showing the sport, distance, time, pace and date. Bike trainer: a Zwift or Garmin screenshot. Spin bike: a photo of the display (distance and time) taken when you finish, added with the same button.</div>
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true, true); }} />
-                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}>📸 Practise with a screenshot (nothing is saved)</button>
+                <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), background: TM.clockInk, color: TM.ink, borderColor: TM.ink, minHeight: 56, width: "100%", marginTop: 10, fontSize: 16,
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}><LineIcon name="camera" size={22} /> Practise with a screenshot<span style={{ fontWeight: 600, fontSize: 14 }}>(nothing is saved)</span></button>
                 {CH_WALKTHROUGH[code] && <a href={CH_WALKTHROUGH[code]} target="_blank" rel="noopener"
                   style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, color: TM.swim, textDecoration: "none", marginTop: 10 }}>
                   <LineIcon name="book" /> How it works, with pictures ↗</a>}
@@ -4961,7 +4962,7 @@
                         <>
                           <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                             {sports.map(sp => <button type="button" key={sp} onClick={() => put({ sport: sp })} aria-pressed={r.sport === sp}
-                              style={{ ...btnStyle(CH_KIND[sp].colour, r.sport !== sp), flex: 1, minHeight: 44 }}>{CH_KIND[sp].icon} {CH_KIND[sp].label}</button>)}
+                              style={{ ...btnStyle(CH_KIND[sp].colour, r.sport !== sp), flex: 1, minHeight: 48, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={sp} size={22} />{CH_KIND[sp].label}</button>)}
                           </div>
                           {!r.sport && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 4 }}>The file doesn't say which sport this was — pick it.</div>}
                         </>
@@ -4982,7 +4983,7 @@
                 {goal && (
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                     {sports.map(s => <button type="button" key={s} onClick={() => setEntry({ ...entry, sport: s, du: s === "swim" ? (entry.du || "yd") : "" })} aria-pressed={entry.sport === s}
-                      style={{ ...btnStyle(CH_KIND[s].colour, entry.sport !== s), flex: 1, minHeight: 46 }}>{CH_KIND[s].icon} {CH_KIND[s].label}</button>)}
+                      style={{ ...btnStyle(CH_KIND[s].colour, entry.sport !== s), flex: 1, minHeight: 50, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={s} size={22} />{CH_KIND[s].label}</button>)}
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -5083,7 +5084,7 @@
                 <div style={{ display: "flex", gap: 6 }}>
                   {["swim", "bike", "run"].map(s => { const on = sports.includes(s); return (
                     <button key={s} onClick={() => { const n = on ? sports.filter(x => x !== s) : [...sports, s].sort((a, b) => ["swim", "bike", "run"].indexOf(a) - ["swim", "bike", "run"].indexOf(b)); if (n.length) set("sports", n); }}
-                      aria-pressed={on} style={{ ...btnStyle(CH_KIND[s].colour, !on), flex: 1, minHeight: 42 }}>{CH_KIND[s].icon} {CH_KIND[s].label}</button>); })}
+                      aria-pressed={on} style={{ ...btnStyle(CH_KIND[s].colour, !on), flex: 1, minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name={s} size={20} />{CH_KIND[s].label}</button>); })}
                 </div>
                 <div style={{ ...TM_LABEL, marginTop: 10 }}>Divisions — athletes pick one</div>
                 {divs.map((d, i) => (
