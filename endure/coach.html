@@ -34,6 +34,9 @@ table{border-collapse:collapse;width:100%}td,th{padding:12px 10px;border-bottom:
 th{font-size:15px;color:var(--mut)}.live{color:#1f9d55;font-weight:600}.soon{color:var(--acc);font-weight:600}
 dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000c}dialog img{max-width:96vw;max-height:92vh;display:block}
 small{color:var(--mut)}
+.invite{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.invite a,.invite button{font:800 18px Archivo,system-ui,sans-serif;border-radius:12px;padding:14px 22px;cursor:pointer;text-decoration:none;border:2px solid var(--acc)}
+.invite .go{background:var(--acc);color:#fff}.invite button{background:transparent;color:var(--acc)}
 @media(max-width:800px){.hero .wrap{grid-template-columns:1fr}.step{grid-template-columns:48px minmax(0,1fr)}.shots{grid-column:1/-1;justify-content:flex-start}.shots img{width:calc(50% - 7px)}}
 </style></head><body>
 <section class="band hero"><div class="wrap">
@@ -48,12 +51,14 @@ small{color:var(--mut)}
 <p>This page is for you. Your clients get a simpler page with two buttons: <b>Register with Sport Speed Lab</b> (Mindbody, where they pay) and <b>Join the challenge</b> (Time-a-thon, where they log miles):</p>
 <p><a href="./" style="font-size:22px;font-weight:800;color:var(--acc)">timeathon.com/endure</a></p>
 <p style="margin-top:18px"><b>A message you can send them</b> (email, text or Instagram):</p>
-<div class="note" style="white-space:pre-line;font-size:17px">The Endurance Experiment starts January 1! 🏊🚴🏃
+<div id="msg" class="note" style="white-space:pre-line;font-size:17px">The Endurance Experiment starts January 1! 🏊🚴🏃
 Swim, bike and run a half or full Ironman distance over the month, at your own pace.
 Sign up in two steps here: timeathon.com/endure
 1. Register with Sport Speed Lab.
 2. Join the challenge in Time-a-thon with the same name.
 Any fitness app works: Strava, Garmin Connect, Apple Fitness, Coros and others.</div>
+<div class="invite"><a id="inviteEmail" class="go" href="mailto:">✉️ Invite email</a><button id="copyInvite" type="button">Copy message</button></div>
+<p style="margin-top:8px"><small>Invite email opens your email app with this message and the walkthrough link filled in. Add your clients in Bcc and send.</small></p>
 <p style="margin-top:18px"><b>Checking the roster:</b> open the challenge in Time-a-thon as a host and compare its <b>Entrants</b> list with your Mindbody registrations. Time-a-thon doesn't take payment, so anyone on the Entrants list who hasn't registered in Mindbody still needs to.</p>
 </div></section>
 
@@ -117,4 +122,7 @@ Any fitness app works: Strava, Garmin Connect, Apple Fitness, Coros and others.<
 
 <dialog id="dlg"><img id="big" alt=""></dialog>
 <script>{const d=document.getElementById('dlg'),b=document.getElementById('big');document.querySelectorAll('main img,.shots img,.grid3 img,.cert').forEach(i=>i.addEventListener('click',()=>{b.src=i.src;b.alt=i.alt;d.showModal()}));d.addEventListener('click',()=>d.close())}</script>
+<script>{const m=document.getElementById('msg').innerText.trim().replace('here: timeathon.com/endure','here: https://timeathon.com/endure');
+document.getElementById('inviteEmail').href='mailto:?subject='+encodeURIComponent('The Endurance Experiment starts January 1')+'&body='+encodeURIComponent(m);
+const c=document.getElementById('copyInvite');c.addEventListener('click',()=>{navigator.clipboard.writeText(m).then(()=>{c.textContent='Copied ✓';setTimeout(()=>c.textContent='Copy message',2000)})})}</script>
 </body></html>
