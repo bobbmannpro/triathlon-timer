@@ -4774,7 +4774,7 @@
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
               <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
-              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}>📸 After each workout, add a screenshot of it from any app — Strava, Garmin Connect, Apple Fitness, Coros and so on — showing the sport, distance, time, pace and date. Nothing typed in counts.</div>}
+              {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}><LineIcon name="camera" inline />After each workout, add a screenshot of it from any app — Strava, Garmin Connect, Apple Fitness, Coros and so on — showing the sport, distance, time, pace and date. Nothing typed in counts.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
                 <form onSubmit={e => { e.preventDefault(); const v = e.target.elements; if (v.nm.value.trim()) signUp({ name: v.nm.value, division: dv, pledge: v.pledge ? v.pledge.value : "", terms: !!(v.terms && v.terms.checked) }); }} style={{ marginTop: 10 }}>
@@ -4851,7 +4851,7 @@
               {(goal ? me.finished : phase === "ended") && <button onClick={async () => chSaveOrShare(await drawChallengeCert(c, me, rows.filter(r => r.total > 0).length), `${me.name} - ${c.name || "Challenge"}`, true)}
                 style={{ ...btnStyle(TM.warn), minHeight: 48, flex: "1 1 100%" }}><LineIcon name="medal" inline />My certificate</button>}
               {goal && me.finished && <button onClick={async () => chSaveOrShare(await drawChallengeBadge(c, me), `${me.name} - finisher badge`, true)}
-                style={{ ...btnStyle(TM.ink), minHeight: 42, flex: "1 1 100%" }}>📣 Share my finisher badge</button>}
+                style={{ ...btnStyle(TM.ink), minHeight: 42, flex: "1 1 100%" }}><LineIcon name="share" inline />Share my finisher badge</button>}
             </div>
 
             {phase === "on" && !run && !entry && !imp && (
@@ -4882,7 +4882,7 @@
                   <LineIcon name="camera" size={26} /> Add a workout screenshot</button>
                 <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin.{goal && sports.includes("bike") ? " Spin bike? Take a photo of the display (distance and time) when you finish and add it with the same button — right away or later from your photos; it counts for the day the photo was taken." : ""} Everything is read off the picture.</div>
                 <a href={"mailto:support@timeathon.com?subject=" + encodeURIComponent((c.name || "Challenge") + " · bib " + me.bib + " · " + me.name + " · screenshot won't go through") + "&body=" + encodeURIComponent("Attach the screenshot of your workout to this email and send it. A host will check it and add it for you.\n\nWhat went wrong (optional):\n")}
-                  style={{ ...TM_CAPTION, fontWeight: 800, color: TM.ink }}>Screenshot won't go through? 📧 Email it to the hosts and they'll add it for you.</a>
+                  style={{ ...TM_CAPTION, fontWeight: 800, color: TM.ink }}>Screenshot won't go through? <LineIcon name="mail" inline />Email it to the hosts and they'll add it for you.</a>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
                   <button className="tm-chadd" onClick={() => fileRef.current && fileRef.current.click()}>
                     <span className="tm-chicon" style={{ background: TM.ink }}><LineIcon name="file" size={20} /></span>Add from a file</button>
@@ -4911,7 +4911,7 @@
             {phase === "before" && (
               <div style={{ ...rowStyle(), marginTop: 12 }}>
                 <div style={{ fontWeight: 800 }}>You're in! Workouts count from {chWhen(c.startAt)}.</div>
-                <div style={{ ...TM_CAPTION, marginTop: 4 }}>From then, after each workout tap <b>📸 Add a workout screenshot</b> here and pick a screenshot of it from any app (Strava, Garmin Connect, Apple Fitness, Coros…) showing the sport, distance, time, pace and date. Bike trainer: a Zwift or Garmin screenshot. Spin bike: a photo of the display (distance and time) taken when you finish, added with the same button.</div>
+                <div style={{ ...TM_CAPTION, marginTop: 4 }}>From then, after each workout tap <b><LineIcon name="camera" inline />Add a workout screenshot</b> here and pick a screenshot of it from any app (Strava, Garmin Connect, Apple Fitness, Coros…) showing the sport, distance, time, pace and date. Bike trainer: a Zwift or Garmin screenshot. Spin bike: a photo of the display (distance and time) taken when you finish, added with the same button.</div>
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), background: TM.clockInk, color: TM.ink, borderColor: TM.ink, minHeight: 56, width: "100%", marginTop: 10, fontSize: 16,
@@ -5036,7 +5036,7 @@
                       <div style={TM_CAPTION}>{chDay(x.at)} · {chSrcText(x)}{x.pend ? " · waiting for the host" : chProved(x) ? " · ✓" : ""}</div>
                     </div>
                     {phase === "on" && <button onClick={() => { if (confirm("Remove this activity?")) ref.child(`entrants/${currentUser.uid}/entries/${x.id}`).remove().catch(e => setMsg(e.message)); }}
-                      aria-label="Remove activity" style={{ background: "none", border: "none", fontSize: 20, color: TM.live, cursor: "pointer" }}>×</button>}
+                      style={{ ...btnStyle(TM.live, true), minHeight: 40, padding: "0 12px", fontSize: 14 }}>Remove</button>}
                   </div>
                 ))}
               </div>

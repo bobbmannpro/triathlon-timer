@@ -2,51 +2,52 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Endurance Experiment · host review</title>
 <meta name="robots" content="noindex,nofollow">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
-/* VOICE: friendly coach briefing, plain and confident
-   IDEA: a race-day athlete guide, numbered stations along a course
-   PICTURE: the real app screens on a course line; the certificate as the finish
-   COLOUR and TYPE: deep track navy ground in the hero, white body, signal orange accent; Archivo
-   LAYOUT: hero with certificate, then steps alternating text and phone screens, then what's coming */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1720);--ink:light-dark(#14202b,#e8eef3);--mut:light-dark(#4d5b67,#a4b1bc);--line:light-dark(#dde3e8,#25323d);--acc:#ff6a1f;--deep:#0d2235}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Pool deck colours, Race bib look: navy ink, sand page, aqua / coral / gold legs, clock-yellow highlights. Matches timeathon.com/endure. */
+:root{--bg:#F4F1EA;--card:#FFFFFF;--alt:#E9E5DA;--ink:#0B1F33;--mut:#4F5F6E;--line:#D3DAE0;--acc:#E5483B;--gold:#9A6400;--clock:#FFE27A;--swim:#008C9E;--bike:#E5483B;--run:#B57A00;--deep:#0B1F33}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.stripe{display:flex;height:8px;-webkit-mask:radial-gradient(circle 2.2px at 6px 4px,#0000 98%,#000) 0 0/12px 8px;mask:radial-gradient(circle 2.2px at 6px 4px,#0000 98%,#000) 0 0/12px 8px}.stripe i{flex:1}.stripe i:nth-child(1){background:var(--swim)}.stripe i:nth-child(2){background:var(--bike)}.stripe i:nth-child(3){background:var(--run)}
 .band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1120px;margin:0 auto}
 .hero{background:var(--deep);color:#fff}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:40px;align-items:center}
-h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 16px;text-wrap:balance;font-weight:800}
-h2{font-size:clamp(26px,3vw,34px);line-height:1.1;margin:0 0 12px;text-wrap:balance}
-.hero p{color:#c9d6e2;max-width:52ch}
-.cert{width:100%;border-radius:10px;box-shadow:0 20px 50px #0008;display:block}
-.pill{display:inline-block;background:var(--acc);color:#fff;font-weight:600;border-radius:99px;padding:4px 14px;font-size:15px;margin-top:8px}
-.step{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,auto);gap:24px;padding:36px 0;border-top:1px solid var(--line);align-items:start}
-.num{width:48px;height:48px;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:22px;display:grid;place-items:center}
+h1{font-size:clamp(36px,5.4vw,58px);line-height:.98;margin:0 0 16px;text-wrap:balance;font-weight:900;font-stretch:70%;text-transform:uppercase;letter-spacing:-.3px}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.05;margin:0 0 12px;text-wrap:balance;font-weight:900;font-stretch:75%;text-transform:uppercase}
+h3{font-weight:900;font-size:20px;margin:0 0 8px}
+.hero p{color:#D3DAE0;max-width:52ch}
+.cert{width:100%;border-radius:8px;box-shadow:0 20px 50px #0008;display:block}
+.pill{display:inline-block;background:var(--clock);color:var(--ink);font-weight:800;border-radius:4px;padding:5px 14px;font-size:15px;margin-top:8px;letter-spacing:.3px}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,auto);gap:24px;padding:36px 0;border-top:2px solid var(--line);align-items:start}
+.num{width:46px;height:52px;border-radius:5px;border:3px solid var(--ink);background:var(--card);color:var(--ink);font-weight:900;font-stretch:65%;font-size:32px;display:grid;place-items:center}
 .shots{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end}
-.shots img{width:220px;max-width:100%;border-radius:18px;border:6px solid #1b2733;display:block;cursor:zoom-in}
+.shots img{width:220px;max-width:100%;border-radius:18px;border:6px solid var(--ink);display:block;cursor:zoom-in}
 .step p{color:var(--mut);max-width:60ch;margin:0 0 10px}
 .step ul{margin:0;padding-left:20px;color:var(--mut)}
-.note{border-left:4px solid var(--acc);padding:10px 16px;background:light-dark(#fff4ec,#22180f);border-radius:0 8px 8px 0;margin-top:12px;font-size:16px}
+.note{border:2px solid var(--line);border-left:6px solid var(--gold);padding:10px 16px;background:var(--card);border-radius:8px;margin-top:12px;font-size:16px}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;align-items:start}
-.grid3 img{width:100%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
-table{border-collapse:collapse;width:100%}td,th{padding:12px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:15px;color:var(--mut)}.live{color:#1f9d55;font-weight:600}.soon{color:var(--acc);font-weight:600}
-dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000c}dialog img{max-width:96vw;max-height:92vh;display:block}
+.grid3 img{width:100%;border-radius:8px;border:2px solid var(--line);cursor:zoom-in;background:var(--card)}
+table{border-collapse:collapse;width:100%;background:var(--card);border:2px solid var(--line);border-radius:8px}td,th{padding:12px 10px;border-bottom:2px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:15px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}.live,.soon{font-weight:800;font-size:14px;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap}
+.live::before,.soon::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.live{color:var(--swim)}.live::before{background:var(--swim)}.soon{color:var(--gold)}.soon::before{background:var(--clock);border:2px solid var(--gold)}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}dialog::backdrop{background:#0B1F33e6}dialog img{max-width:96vw;max-height:92vh;display:block}
 small{color:var(--mut)}
 @media(max-width:800px){.hero .wrap{grid-template-columns:1fr}.step{grid-template-columns:48px minmax(0,1fr)}.shots{grid-column:1/-1;justify-content:flex-start}.shots img{width:calc(50% - 7px)}}
 </style></head><body>
+<div class="stripe"><i></i><i></i><i></i></div>
 <section class="band hero"><div class="wrap">
 <div><h1>The Endurance Experiment: how it works for your clients</h1>
 <p>January 1–31, 2027. Each client picks the full 140.6 or the 70.3 and has the month to swim, bike and run the distance. After each workout they add a screenshot from their fitness app (Strava, Garmin Connect, Apple Fitness, Coros…), their progress bars fill, and finishers get a certificate with the Sport Speed Lab logo.</p>
 <span class="pill">Any fitness app that shows the workout works</span></div>
 <img class="cert" src="09_cert.jpg" alt="Sample finisher certificate with the Sport Speed Lab logo">
 </div></section>
+<div class="stripe"><i></i><i></i><i></i></div>
 
-<section class="band" style="background:light-dark(#fff4ec,#22180f)"><div class="wrap" style="max-width:760px">
+<section class="band" style="background:var(--alt)"><div class="wrap" style="max-width:760px">
 <h2>For your review</h2>
 <p>This page is for you. Your clients get a simpler page with the quick-start video and a Join button:</p>
-<p><a href="./" style="font-size:22px;font-weight:800;color:var(--acc)">timeathon.com/endure</a></p>
+<p><a href="./" style="display:inline-block;font-size:22px;font-weight:900;color:var(--ink);background:var(--clock);border:3px solid var(--ink);border-radius:8px;padding:8px 16px;text-decoration:none">timeathon.com/endure</a></p>
 <p style="margin-top:18px"><b>A message you can send them</b> (email, text or Instagram):</p>
 <div class="note" style="white-space:pre-line;font-size:17px">The Endurance Experiment starts January 1! 🏊🚴🏃
 Swim, bike and run a half or full Ironman distance over the month, at your own pace.
@@ -56,7 +57,7 @@ Any fitness app works: Strava, Garmin Connect, Apple Fitness, Coros and others.<
 
 <section class="band"><div class="wrap" style="max-width:640px;text-align:center">
 <h2>42-second quick start</h2>
-<video src="quickstart.mp4" controls playsinline preload="metadata" poster="03_bib.jpg" style="width:300px;max-width:100%;border-radius:18px;border:6px solid #1b2733;display:block;margin:16px auto"></video>
+<video src="quickstart.mp4" controls playsinline preload="metadata" poster="03_bib.jpg" style="width:300px;max-width:100%;border-radius:18px;border:6px solid var(--ink);display:block;margin:16px auto"></video>
 <p style="color:var(--mut)">The whole thing in under a minute: open the link, pick a challenge, screenshot each workout in their fitness app and add it. It plays on the client page too.</p>
 </div></section>
 
@@ -92,7 +93,7 @@ Any fitness app works: Strava, Garmin Connect, Apple Fitness, Coros and others.<
 <div class="shots"><img src="08_finisher.jpg" alt="Finisher screen"></div></div>
 </div></section>
 
-<section class="band" style="background:light-dark(#f3f6f8,#131d27)"><div class="wrap">
+<section class="band" style="background:var(--alt)"><div class="wrap">
 <h2>What finishers take home</h2>
 <p>The certificate shows how long it took, from January 1 to the finish day, plus their totals, number of workouts and moving time.</p>
 <div class="grid3"><img src="09_cert.jpg" alt="Certificate"><img src="09_bib.jpg" alt="Bib"><img src="10_results_sheet.jpg" alt="Results sheet"></div>
