@@ -4186,7 +4186,9 @@
       function chStandings(c) {
         const now = Date.now(), goal = chIsGoal(c), sports = chSportsOf(c), divs = chDivs(c), per = chPerUnit(c && c.unit);
         const rows = Object.entries((c && c.entrants) || {}).filter(([, e]) => e && e.name).map(([uid, e]) => {
-          const all = Object.entries(e.entries || {}).filter(([, x]) => x && x.m > 0).map(([id, x]) => ({ id, ...x, sport: x.sport || (goal ? "run" : "run") }));
+          const live = c && c.startAt && now >= c.startAt;
+          const inWindow = x => !live || ((x.at || 0) >= c.startAt - 86400000 && (!c.endAt || (x.at || 0) <= c.endAt + 86400000));
+          const all = Object.entries(e.entries || {}).filter(([, x]) => x && x.m > 0 && inWindow(x)).map(([id, x]) => ({ id, ...x, sport: x.sport || (goal ? "run" : "run") }));
           const entries = all.filter(x => !x.pend), pending = all.filter(x => x.pend);
           const bySport = {}; sports.forEach(s => { bySport[s] = 0; });
           entries.forEach(x => { if (bySport[x.sport] != null) bySport[x.sport] += x.m; });
@@ -4384,6 +4386,7 @@
         const [entry, setEntry] = React.useState(null);        // typed-in entry form
         const [imp, setImp] = React.useState(null);            // workouts read out of a file, waiting to be confirmed
         const fileRef = React.useRef(null), shotRef = React.useRef(null), spinRef = React.useRef(null);
+        const savingRef = React.useRef(false);   // one save at a time: a double tap doesn't add twice
         const [spin, setSpin] = React.useState(null);          // spin bike display photo, numbers to check
         const [spinAsk, setSpinAsk] = React.useState(null);    // a picture that wouldn't read: offer to add it as a spin ride
         const [run, setRun] = React.useState(null);            // phone GPS activity in progress
@@ -4486,13 +4489,17 @@
         const goalsLine = d => sports.filter(s => +(d.goals || {})[s] > 0).map(s => `${CH_KIND[s].label} ${d.goals[s]}`).join(" · ") + " " + (unit === "km" ? "km" : "mi");
 
         async function signUp(f) {
+          if (savingRef.current) return; savingRef.current = true;
+          try { return await signUpNow(f); } finally { savingRef.current = false; }
+        }
+        async function signUpNow(f) {
           if (!currentUser) { setMsg("Sign in first."); return; }
           if (goal && divs.length && !f.division) { setMsg("Pick your challenge."); return; }
           if (!f.terms) { setMsg("Tick the box to agree to the challenge terms."); return; }
           try {
             const res = await ref.child("nextBib").transaction(n => (n || 0) + 1);
             const bib = res.snapshot.val();
-            await ref.child("entrants/" + currentUser.uid).set({ name: f.name.trim(), bib, at: Date.now(), division: f.division || null, pledge: (f.pledge || "").trim().slice(0, 140) || null, agreed: Date.now() });
+            await ref.child("entrants/" + currentUser.uid).set({ name: f.name.trim().slice(0, 60), bib, at: Date.now(), division: f.division || null, pledge: (f.pledge || "").trim().slice(0, 140) || null, agreed: Date.now() });
             try { rtdb.ref("users/" + currentUser.uid + "/joinedChallenges/" + code).set({ name: c.name || "Challenge", at: Date.now() }); } catch (_) {}
             setMsg(""); setTab("me");
           } catch (e) { setMsg("Couldn't sign you up: " + e.message); }
@@ -4554,6 +4561,10 @@
           setSpin({ thumb, fh, dist, time, exif: !!taken, at: Math.min(taken || file.lastModified || Date.now(), Date.now()) });
         }
         async function saveSpin() {
+          if (savingRef.current) return; savingRef.current = true;
+          try { return await saveSpinNow(); } finally { savingRef.current = false; }
+        }
+        async function saveSpinNow() {
           const d = parseFloat(String(spin.dist).replace(",", "."));
           if (!(d > 0)) { setMsg("Enter the distance from the display (TRIP or DIST)."); return; }
           const p = String(spin.time || "").split(":").map(Number).filter(x => !isNaN(x));
@@ -4568,6 +4579,10 @@
           } catch (er) { setMsg("Couldn't save: " + er.message); }
         }
         async function saveImport() {
+          if (savingRef.current) return; savingRef.current = true;
+          try { return await saveImportNow(); } finally { savingRef.current = false; }
+        }
+        async function saveImportNow() {
           const use = imp.rows.filter(r => r.use && !r.bad);
           if (!use.length) { setMsg("Nothing in that file to add."); return; }
           if (goal && use.some(r => !r.sport)) { setMsg("Say which sport each one was first."); return; }
@@ -4582,6 +4597,10 @@
           } catch (er) { setMsg("Couldn't save: " + er.message); }
         }
         async function saveEntry(e) {
+          if (savingRef.current) return; savingRef.current = true;
+          try { return await saveEntryNow(e); } finally { savingRef.current = false; }
+        }
+        async function saveEntryNow(e) {
           const v = parseFloat(String(e.dist).replace(",", "."));
           if (!(v > 0)) { setMsg("Enter the distance."); return; }
           const du = e.du || unit;
@@ -5138,14 +5157,15 @@
                 ))}
                 <details style={{ borderTop: `1px solid ${TM.line}`, paddingTop: 6, marginTop: 4 }}>
                   <summary style={{ cursor: "pointer", fontWeight: 800, fontSize: 15 }}>+ Add a workout for {r.name} (from a screenshot they sent)</summary>
-                  <form onSubmit={async ev => { ev.preventDefault(); const v = ev.target.elements;
+                  <form onSubmit={async ev => { ev.preventDefault(); if (savingRef.current) return; const v = ev.target.elements;
                     const d = parseFloat(String(v.d.value).replace(",", ".")); if (!(d > 0)) { setMsg("Enter the distance."); return; }
                     const m = Math.round(d * ({ yd: 0.9144, m: 1, km: 1000, mi: 1609.344 })[v.u.value]);
-                    const at = v.dt.value ? new Date(v.dt.value + "T12:00:00").getTime() : NaN;
+                    const at = v.dt.value ? Math.min(new Date(v.dt.value + "T12:00:00").getTime(), Date.now()) : NaN;
                     if (!(at >= c.startAt && at <= c.endAt)) { setMsg(`The date must be between ${chDay(c.startAt)} and ${chDay(c.endAt)}.`); return; }
                     const p = String(v.t.value || "").split(":").map(Number).filter(x => !isNaN(x)); const dur = p.length ? p.reduce((s, x) => s * 60 + x, 0) * 1000 : null;
+                    savingRef.current = true;
                     try { await ref.child(`entrants/${r.uid}/entries`).push({ m, sport: goal ? v.sp.value : null, at, dur, src: "host", by: currentUser.uid, added: Date.now() });
-                      setMsg(`✓ Added ${chFmt(m, unit)} for ${r.name}`); ev.target.reset(); } catch (er) { setMsg("Couldn't save: " + er.message); } }}
+                      setMsg(`✓ Added ${chFmt(m, unit)} for ${r.name}`); ev.target.reset(); } catch (er) { setMsg("Couldn't save: " + er.message); } finally { savingRef.current = false; } }}
                     style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                     {goal && <select name="sp" style={{ ...inputS, flex: "1 1 90px" }}>{sports.map(s => <option key={s} value={s}>{CH_KIND[s].label}</option>)}</select>}
                     <input name="d" inputMode="decimal" placeholder="Distance" required style={{ ...inputS, flex: "1 1 80px", minWidth: 0 }} />
@@ -9583,7 +9603,7 @@
                 const clockMs = liveClockNow(withLiveClock(snap.val()));
                 const athRef = rtdb.ref(`liveRaces/${joinRace.code}/athletes/${joinAthIdx}`);
                 if (wp.action === "start") {
-                  athRef.update({ startOffset: raceNow(), started: true }).catch(console.error);
+                  athRef.update({ startOffset: clockMs, started: true }).catch(console.error);
                   raceStartedForMe = true;
                 } else if (wp.action === "split") {
                   const live = asList(snap.val().athletes)[joinAthIdx] || {};
@@ -10173,8 +10193,9 @@
             const newSplits = [...ath.splits]; newSplits[last] = null;
             return { ...ath, splits: newSplits, finished: false };
           }));
-          // a stopped clock (everyone had finished) starts again if they're back on course
-          if (clockStarted && !clockRunning) setClockRunning(true);
+          // a stopped clock (everyone had finished) starts again if they're back on course;
+          // a clock the host paused stays paused
+          if (clockStarted && !clockRunning && athletes.length > 0 && athletes.every(a => a.dnf || (a.started && a.finished))) setClockRunning(true);
           setUndoArm(null);
           setEditTarget(null);
         }
@@ -10224,7 +10245,7 @@
             const agp = ageGroupPlace(ath);
             const ac = athleteCourse(ath);
             return [
-              place + 1, ath.raceNumber != null ? ath.raceNumber : "", ath.name, ath.gender, ath.ageGroup, agp !== null ? agp : "", ac.name,
+              chip !== null ? place + 1 : ath.dnf ? "DNF" : "", ath.raceNumber != null ? ath.raceNumber : "", ath.name, ath.gender, ath.ageGroup, agp !== null ? agp : "", ac.name,
               ...SEGMENTS.map((_, si) => { const d = segmentDuration(ath, si); return d !== null ? formatElapsed(d) : ""; }),
               chip !== null ? formatElapsed(chip) : "",
               gt   !== null ? formatElapsed(gt)   : "",
@@ -10254,8 +10275,8 @@
             const sp = calcSwimPace(swimMs, ac.swimYards, units.swim);
             const bp = calcBikeMph(bikeMs, ac.bikeMiles, units.bike);
             const rp = calcRunPace(runMs, ac.runMiles, units.run);
-            const pColor = ath.dnf ? "#C8102E" : place < 3 ? medalColors[place] : "#5C5348";
-            const medal  = ath.dnf ? "🏅" : place < 3 ? medalEmoji[place] : "🏅";
+            const pColor = ath.dnf ? "#C8102E" : chip !== null && place < 3 ? medalColors[place] : "#5C5348";
+            const medal  = ath.dnf ? "🏅" : chip !== null && place < 3 ? medalEmoji[place] : "🏅";
             const agp = ageGroupPlace(ath);
             const segPills = SEGMENTS.map((seg, si) => {
               const dur = segmentDuration(ath, si);
@@ -10269,7 +10290,7 @@
                 <div class="event">${escHtml(certConfig.eventName)}</div>
                 ${certConfig.orgName ? `<div class="org">${escHtml(certConfig.orgName)}</div>` : ""}
                 <div class="medal-emoji">${medal}</div>
-                <div class="place" style="color:${pColor}">${ath.dnf ? "Did Not Finish" : `${placeSuffix(place+1)} Place Overall`}</div>
+                <div class="place" style="color:${pColor}">${ath.dnf ? "Did Not Finish" : chip !== null ? `${placeSuffix(place+1)} Place Overall` : "Participant"}</div>
                 <div class="name">${escHtml(ath.name)}</div>
                 ${ath.raceNumber != null ? `<div class="bib-num">Bib #${escHtml(ath.raceNumber)}</div>` : ""}
                 ${agp !== null ? `<div class="ag-place">${escHtml(ath.gender)} ${escHtml(ath.ageGroup)} &mdash; ${placeSuffix(agp)} in Age Group</div>` : ""}
@@ -10345,7 +10366,7 @@
             const ac   = athleteCourse(ath);
             const segs = SEGMENTS.map((_, si) => { const d = segmentDuration(ath, si); return d !== null ? formatElapsed(d) : "--"; });
             return `<tr>
-              <td>${place + 1}</td>
+              <td>${chip !== null ? place + 1 : ath.dnf ? "DNF" : "--"}</td>
               <td>${ath.raceNumber != null ? `#${escHtml(ath.raceNumber)}` : "—"}</td>
               <td>${escHtml(ath.name)}</td>
               <td>${escHtml(ath.gender)}</td>
@@ -17795,7 +17816,7 @@ Start a new race anyway?`)) return;
                       }}>
                         {/* Header: name, age, chip time, current leg time and Edit Times on one line. */}
                         <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 10px", background: done ? "#EEF5EF" : TM.bg }}>
-                          <span className="tm-bibno" style={done ? { borderColor: TM.run, color: TM.run } : undefined}>{i + 1}</span>
+                          <span className="tm-bibno" style={done ? { borderColor: TM.run, color: TM.run } : undefined}>{ath.raceNumber != null && ath.raceNumber !== "" ? ath.raceNumber : i + 1}</span>
                           {/* The GPS thumbnail is for checking phones before the start; it goes once the race is on. */}
                           {!clockStarted && !ath.started && athleteUsesGps(ath) && gpsHealth(i).state !== "none" && (
                             <RaceGpsThumb route={raceRoutes.bike} track={athleteTrackRef.current[i]} color={gpsHealth(i).color} state={gpsHealth(i).state} />
@@ -17806,7 +17827,6 @@ Start a new race anyway?`)) return;
                             style={{ flex: 1, minWidth: 0, minHeight: 44, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: TM.ink, fontWeight: 500 }}>
                             <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
                               <span style={{ fontSize: 19, fontWeight: 850, fontStretch: "85%", color: TM.ink, textDecoration: "underline", textDecorationColor: lapOpen === i ? TM.ink : TM.line, textDecorationThickness: 2, textUnderlineOffset: 3 }}>{ath.name}</span>
-                              {ath.raceNumber != null && <span style={{ fontSize: 14, fontWeight: 800, color: TM.inkMuted }}>#{ath.raceNumber}</span>}
                               <span style={{ fontSize: 14, fontWeight: 700, color: TM.inkMuted }}>
                                 {ath.dob && calcAge(ath.dob) !== null ? `Age ${calcAge(ath.dob)}` : ath.ageGroup}
                               </span>
