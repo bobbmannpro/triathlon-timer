@@ -1,19 +1,19 @@
-/* ── Timeathon "Sunlight" theme ────────────────────────────────────────────
-   Built for phones in direct sun: white ground, near-black ink, heavy
+/* ── Timeathon "Pool deck" theme (Dec 15, 2026) ───────────────────────────
+   Built for phones in direct sun: sand ground, navy ink, heavy
    weights, big type, 2–3px borders. Same tokens as the app (index.html). */
 @import url("https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&display=swap");
 
 :root {
-  --tm-bg:          #FFFFFF;   /* page ground — maximum reflectance, never tinted */
-  --tm-bg-alt:      #EFEDE8;   /* section bands, inset panels, input wells */
-  --tm-ink:         #0B0D10;   /* all primary text, 19:1 on white */
-  --tm-ink-muted:   #3D434B;   /* secondary text only, 10:1 — never lighter */
-  --tm-line:        #C9C5BC;   /* borders, always 2px or 3px */
-  --tm-swim:        #0B3FCC;   /* cobalt — white text 8.0:1 */
-  --tm-bike:        #B44A00;   /* deep orange — white text 5.4:1 */
-  --tm-run:         #04613F;   /* deep green — white text 7.8:1 */
-  --tm-live:        #B3001B;   /* LIVE badges, recording, alerts */
-  --tm-warn:        #8A5A00;   /* warnings — white text 5.6:1 */
+  --tm-bg:          #F4F1EA;   /* page ground, sand; cards are #FFFFFF */
+  --tm-bg-alt:      #E9E5DA;   /* section bands, inset panels, input wells */
+  --tm-ink:         #0B1F33;   /* navy, all primary text */
+  --tm-ink-muted:   #4F5F6E;   /* secondary text only */
+  --tm-line:        #D3DAE0;   /* borders, always 2px or 3px */
+  --tm-swim:        #008C9E;   /* aqua (logo tint #00A3B4) */
+  --tm-bike:        #E5483B;   /* coral (logo tint #FF5A4E) */
+  --tm-run:         #B57A00;   /* gold (logo tint #F2A900) */
+  --tm-live:        #C8102E;   /* LIVE badges, recording, alerts */
+  --tm-warn:        #9A6400;   /* warnings — white text 5.6:1 */
   --tm-font:        'Archivo', 'Arial Black', Arial, sans-serif;
 }
 

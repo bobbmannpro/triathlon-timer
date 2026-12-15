@@ -1,4 +1,4 @@
-> **Superseded:** the app now uses the "Sunlight" palette (white ground, ink text, cobalt/orange/green disciplines). See `css/theme.css` for the current tokens; the icons in `icons/` and `assets/` are already updated. The navy/cyan palette described below is retired.
+> **Current (Dec 15, 2026):** the app uses the "Pool deck" palette (sand ground, navy ink, aqua / coral / gold legs) and the Lap ring logo (a stopwatch whose ring is three laps). See `css/theme.css` for the tokens; `icons/` and `assets/` are updated. The "Sunlight" palette and the navy/cyan palette described below (and shown in preview.html) are retired.
 
 # Timeathon — Brand Package
 
