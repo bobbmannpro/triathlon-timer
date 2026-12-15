@@ -179,6 +179,7 @@
         cursor: pointer; white-space: nowrap;
         color: var(--tm-ink-muted);
       }
+      @media (max-width: 480px) { .tm-nav-btn { padding: 0 9px; font-size: 15px; } }
       .tm-nav-btn[data-active="1"] { color: var(--tm-ink); background: none; box-shadow: inset 0 -4px 0 var(--tm-ink); }
 
       /* Course setup map. Phones only ever check a course, so the short map keeps
@@ -1280,8 +1281,26 @@
         print: "M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z",
         save: "M12 3v12M7 10l5 5 5-5M5 20h14",
         sheet: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
+        watch: "M9 2.5h6l.8 3.5H8.2zM9 21.5h6l.8-3.5H8.2zM12 6a6 6 0 110 12 6 6 0 010-12zM12 9v3l2 1.5",
+        heart: "M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0112 7.3a4.2 4.2 0 017.5 2.5C19.5 15.4 12 20 12 20z",
+        medal: "M7.5 2.5l4.5 8 4.5-8M12 11a5 5 0 110 10 5 5 0 010-10z",
+        flag: "M5 21V3M5 4h13l-3 4.5 3 4.5H5",
+        map: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14",
+        link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
+        phone: "M7 2.5h10v19H7zM11 18h2",
+        people: "M9 6.5a3 3 0 110 6 3 3 0 010-6zM3 20c0-3 2.7-5 6-5s6 2 6 5M15.5 4.5a3 3 0 010 6M17 15c2.2.6 4 2.2 4 5",
+        chart: "M4 20h16M7.5 16v-5M12 16V5M16.5 16v-8",
+        list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+        folder: "M3 6h6l2 2h10v11H3z",
+        grip: "M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01",
       };
-      function LineIcon({ name, size = 18, sw = 2.4 }) {
+      function LineIcon({ name, size = 18, sw = 2.4, inline = false }) {
+        if (inline) return (
+          <svg width="1.15em" height="1.15em" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+            strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, display: "inline-block", verticalAlign: "-0.2em", marginRight: "0.3em" }}>
+            <path d={LINE_ICON[name]} />
+          </svg>
+        );
         return (
           <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
             strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, display: "block" }}>
@@ -1568,7 +1587,7 @@
         if (!open) return null;
         return (
           <section style={{ marginTop: 26 }}>
-            {!plain && <h2 style={{ ...TM_H2, marginBottom: 6 }}>{title}</h2>}
+            {!plain && title && <h2 style={{ ...TM_H2, marginBottom: 6 }}>{title}</h2>}
             {!plain && summary && <div style={{ ...TM_CAPTION, marginBottom: 12 }}>{summary}</div>}
             {children}
           </section>
@@ -3024,8 +3043,8 @@
           document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
         };
         const saveFirst = state.mode === "save";
-        const saveBtn = <button key="save" onClick={save} style={{ ...btnStyle(TM.ink, !saveFirst), width: "100%", marginTop: saveFirst ? 12 : 8, fontSize: 17, minHeight: 54 }}>⬇ Save to Photos</button>;
-        const shareBtn = canShare ? <button key="share" onClick={share} style={{ ...btnStyle(TM.ink, saveFirst), width: "100%", marginTop: saveFirst ? 8 : 12, fontSize: 17, minHeight: 54 }}>📤 Share — Instagram, Facebook, Messages…</button> : null;
+        const saveBtn = <button key="save" onClick={save} style={{ ...btnStyle(TM.ink, !saveFirst), width: "100%", marginTop: saveFirst ? 12 : 8, fontSize: 17, minHeight: 54 }}><LineIcon name="save" inline />Save to Photos</button>;
+        const shareBtn = canShare ? <button key="share" onClick={share} style={{ ...btnStyle(TM.ink, saveFirst), width: "100%", marginTop: saveFirst ? 8 : 12, fontSize: 17, minHeight: 54 }}><LineIcon name="share" inline />Share — Instagram, Facebook, Messages…</button> : null;
         return (
           <div role="dialog" aria-modal="true" aria-label="Certificate" onClick={e => { if (e.target === e.currentTarget) onClose(); }}
             style={{ position: "fixed", inset: 0, zIndex: 4000, background: "rgba(11,13,16,0.82)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -3238,7 +3257,7 @@
                   <span key={id} style={{ display: "inline-flex", alignItems: "stretch" }}>
                     <button onClick={() => onChange(set)} style={{ ...chip(same(set)), borderTopRightRadius: 0, borderBottomRightRadius: 0 }}>{n}</button>
                     <button aria-label={`Delete set ${n}`} onClick={() => { if (confirm(`Delete your "${n}" age-group set?`)) rtdb.ref(`users/${uid}/ageGroupSets/${id}`).remove().catch(() => {}); }}
-                      style={{ ...chip(false), borderLeft: "none", borderTopLeftRadius: 0, borderBottomLeftRadius: 0, padding: "0 10px" }}>×</button>
+                      style={{ ...chip(false), borderLeft: "none", borderTopLeftRadius: 0, borderBottomLeftRadius: 0, padding: "0 10px" }}>Delete</button>
                   </span>
                 ))}
               </div>
@@ -3260,7 +3279,7 @@
                       : <span style={{ fontSize: 15 }}>{st.type === "under" ? "and under" : "and over"}</span>}
                     <span style={{ flex: 1 }} />
                     {groups.length > 1 && <button aria-label={`Remove ${g}`} onClick={() => onChange(groups.filter((_, j) => j !== i))}
-                      style={{ background: "none", border: "none", fontSize: 22, color: TM.live, cursor: "pointer", padding: "0 4px" }}>×</button>}
+                      style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", fontSize: 14, fontWeight: 800, color: TM.live, cursor: "pointer", padding: "0 4px" }}>Remove</button>}
                   </div>
                 );
               })}
@@ -3712,7 +3731,7 @@
                   const url = "https://timeathon.com/?timed=" + code;
                   try { if (navigator.share) { await navigator.share({ title: race.name || "Timed Tri", text: `Sign up for ${race.name || "the Timed Tri"} and pick your start time:`, url }); return; } } catch (_) { return; }
                   try { await navigator.clipboard.writeText(url); setMsg("Sign-up link copied: " + url); } catch (_) { setMsg(url); }
-                }} style={{ ...btnStyle(TM.ink, true), minHeight: 46 }}>📤 Share sign-up link</button>
+                }} style={{ ...btnStyle(TM.ink, true), minHeight: 46 }}><LineIcon name="share" inline />Share sign-up link</button>
               </div>
               <div style={TM_CAPTION}>Athletes open the link, sign in, give their name, gender and age, and pick a wave by start time. Full waves can't be picked. It's also listed in Today's races while sign-ups are open.</div>
               {msg && <div style={{ fontWeight: 700, marginTop: 6, overflowWrap: "anywhere" }}>{msg}</div>}
@@ -3730,11 +3749,11 @@
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
               <div style={TM_LABEL}>Wave size</div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>👥 Max people per wave <input type="number" min={0} defaultValue={race.waveCap || ""} placeholder="No limit" onChange={e => set("waveCap", Math.max(0, +e.target.value || 0))} style={{ ...inputS, width: 100 }} /></label>
+                <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}><LineIcon name="people" inline />Max people per wave <input type="number" min={0} defaultValue={race.waveCap || ""} placeholder="No limit" onChange={e => set("waveCap", Math.max(0, +e.target.value || 0))} style={{ ...inputS, width: 100 }} /></label>
               </div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
                 <label style={{ display: "flex", alignItems: "center", gap: 6 }}>🚲 Bikes <input type="number" min={0} defaultValue={race.bikes || ""} onChange={e => set("bikes", Math.max(0, +e.target.value || 0))} style={{ ...inputS, width: 70 }} /></label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>🏃 Treadmills <input type="number" min={0} defaultValue={race.treads || ""} onChange={e => set("treads", Math.max(0, +e.target.value || 0))} style={{ ...inputS, width: 70 }} /></label>
+                <label style={{ display: "flex", alignItems: "center", gap: 6 }}><LineIcon name="run" inline />Treadmills <input type="number" min={0} defaultValue={race.treads || ""} onChange={e => set("treads", Math.max(0, +e.target.value || 0))} style={{ ...inputS, width: 70 }} /></label>
               </div>
               <div style={TM_CAPTION}>A wave is full at your limit, or when every bike or treadmill is taken{isFinite(cap) ? ` — right now ${cap} per wave` : ""}. Everyone gets the next free bike and treadmill number in their wave when they sign up or you add them.</div>
             </div>
@@ -3778,7 +3797,7 @@
                     <select value={a.wave || 0} onChange={e => { const w = +e.target.value; upd({ [`athletes/${a.id}/wave`]: w, [`athletes/${a.id}/bike`]: ttFreeMachine(race, w, "bike", race.bikes, a.id) || a.bike || "", [`athletes/${a.id}/tread`]: ttFreeMachine(race, w, "tread", race.treads, a.id) || a.tread || "" }); }} style={{ ...inputS, minHeight: 36, width: 150, padding: "0 4px" }}>{waves.map((_, w) => <option key={w} value={w}>{waveShort(w)}</option>)}</select>
                     <input key={"b" + a.wave + a.bike} defaultValue={a.bike || ""} onBlur={e => set(`athletes/${a.id}/bike`, e.target.value.trim())} placeholder="Bike #" style={{ ...inputS, minHeight: 36, width: 70 }} />
                     <input key={"t" + a.wave + a.tread} defaultValue={a.tread || ""} onBlur={e => set(`athletes/${a.id}/tread`, e.target.value.trim())} placeholder="Tread #" style={{ ...inputS, minHeight: 36, width: 76 }} />
-                    <button onClick={() => { if (confirm(`Remove ${a.name}?`)) set(`athletes/${a.id}`, null); }} style={{ background: "none", border: "none", color: TM.live, fontWeight: 900, fontSize: 18, cursor: "pointer" }}>×</button>
+                    <button onClick={() => { if (confirm(`Remove ${a.name}?`)) set(`athletes/${a.id}`, null); }} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: TM.live, fontWeight: 900, fontSize: 14, fontWeight: 800, cursor: "pointer" }}>Remove</button>
                   </div>
                 ))}
               </div>
@@ -3938,7 +3957,7 @@
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
               <button onClick={() => setStation("bike")} style={{ ...btnStyle(TM.bike), flex: 1 }}>🚲 Bike station screen</button>
-              <button onClick={() => setStation("tread")} style={{ ...btnStyle(TM.ink), flex: 1 }}>🏃 Treadmill station screen</button>
+              <button onClick={() => setStation("tread")} style={{ ...btnStyle(TM.ink), flex: 1 }}><LineIcon name="run" inline />Treadmill station screen</button>
             </div>
             <div style={TM_CAPTION}>Use one laptop by the bikes and one by the treadmills: sign in as host, open this race, connect that area's machines, number them, then open its station screen and leave it. They switch to each wave by themselves.</div>
             {station && stationScreen(station)}
@@ -4172,7 +4191,7 @@
               {navigator.clipboard && navigator.clipboard.readText && <button onClick={async () => { try { const t = await navigator.clipboard.readText(); setLink(t); setErr(""); setGot(null); } catch (_) { setErr("Press and hold in the box, then Paste."); } }}
                 style={{ ...btnStyle(TM.ink, true), minHeight: 48, fontSize: 15 }}>Paste</button>}
             </div>
-            <button onClick={go} style={{ ...btnStyle(TM.warn), minHeight: 52, width: "100%", marginTop: 8 }}>⬇ Download the file</button>
+            <button onClick={go} style={{ ...btnStyle(TM.warn), minHeight: 52, width: "100%", marginTop: 8 }}><LineIcon name="save" inline />Download the file</button>
             {err && <div style={{ color: TM.live, fontWeight: 700, fontSize: 14, marginTop: 6 }}>{err}</div>}
             {got === "wait" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Finding the workout…</div>}
             {got === "ok" && <div style={{ ...TM_CAPTION, marginTop: 8 }}>Strava saves the file to your Downloads. <b>First time only:</b> Strava may ask you to log in (it emails you a code) and then jump to the Strava app. If so, come back here and tap Download again — it works from then on. Now:</div>}
@@ -4836,7 +4855,7 @@
               <button onClick={async () => chPrintImage(await drawChallengeBib(c, me), `Bib ${me.bib}`)} style={{ ...btnStyle(TM.ink, true), minHeight: 44, flex: 1, padding: "0 6px", fontSize: 15, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name="print" /> Print bib</button>
               {me.entries.length > 0 && <button onClick={() => chPrintResults(c, me)} style={{ ...btnStyle(TM.ink, true), minHeight: 44, flex: 1, padding: "0 6px", fontSize: 15, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name="sheet" /> My sheet</button>}
               {(goal ? me.finished : phase === "ended") && <button onClick={async () => chSaveOrShare(await drawChallengeCert(c, me, rows.filter(r => r.total > 0).length), `${me.name} - ${c.name || "Challenge"}`, true)}
-                style={{ ...btnStyle(TM.warn), minHeight: 48, flex: "1 1 100%" }}>🏅 My certificate</button>}
+                style={{ ...btnStyle(TM.warn), minHeight: 48, flex: "1 1 100%" }}><LineIcon name="medal" inline />My certificate</button>}
               {goal && me.finished && <button onClick={async () => chSaveOrShare(await drawChallengeBadge(c, me), `${me.name} - finisher badge`, true)}
                 style={{ ...btnStyle(TM.ink), minHeight: 42, flex: "1 1 100%" }}>📣 Share my finisher badge</button>}
             </div>
@@ -4924,7 +4943,7 @@
             )}
             {spin && (
               <div style={{ ...rowStyle(TM.bike), marginTop: 14 }}>
-                <div style={{ fontSize: 18, fontWeight: 900 }}>🚴 Spin bike ride</div>
+                <div style={{ fontSize: 18, fontWeight: 900 }}><LineIcon name="bike" inline />Spin bike ride</div>
                 <div style={TM_CAPTION}>Photo taken <b>{chWhen(spin.at)}</b>{spin.exif ? " (from the photo itself)" : ""}. Only photos taken between {chDay(c.startAt)} and {chDay(c.endAt)} count. Check the numbers match your display.</div>
                 <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "flex-start" }}>
                   {spin.thumb && <img src={spin.thumb} alt="Your display" style={{ width: 110, borderRadius: 6, border: `1px solid ${TM.line}` }} />}
@@ -5009,7 +5028,7 @@
             )}
             {msg && <div role="status" style={{ fontWeight: 800, marginTop: 10 }}>{msg}</div>}
             {spinAsk && !spin && (
-              <button onClick={() => spinPhoto(spinAsk.file, spinAsk.practice, null, spinAsk.read)} style={{ ...btnStyle(TM.bike, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}>🚴 Is it a photo of a spin bike's display? Add it as a spin ride</button>
+              <button onClick={() => spinPhoto(spinAsk.file, spinAsk.practice, null, spinAsk.read)} style={{ ...btnStyle(TM.bike, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}><LineIcon name="bike" inline />Is it a photo of a spin bike's display? Add it as a spin ride</button>
             )}
 
             {(me.entries.length > 0 || me.pending.length > 0) && (
@@ -5029,7 +5048,7 @@
               </div>
             )}
             {(CH_WATCH_IN_STORE || watchTok) && <div style={{ ...rowStyle(), marginTop: 16 }}>
-              <div style={{ fontSize: 17, fontWeight: 900 }}>⌚ Garmin watch</div>
+              <div style={{ fontSize: 17, fontWeight: 900 }}><LineIcon name="watch" inline />Garmin watch</div>
               {watchTok ? (<>
                 <div style={{ fontSize: 15, margin: "4px 0" }}>On the watch open <b>Timeathon</b>, press START and enter this code once:</div>
                 <div style={{ fontSize: 38, fontWeight: 900, letterSpacing: 6, textAlign: "center" }}>{watchTok}</div>
@@ -5091,7 +5110,7 @@
                   <div key={d.id || i} style={{ border: `2px solid ${TM.line}`, borderRadius: 6, padding: 8, marginBottom: 6 }}>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input defaultValue={d.name} onBlur={e => set(`divisions/${i}/name`, e.target.value.trim() || "Division")} style={{ ...inputS, flex: 1, minWidth: 0 }} />
-                      {divs.length > 1 && <button onClick={() => set("divisions", divs.filter((_, j) => j !== i))} aria-label="Remove division" style={{ ...btnStyle(TM.live, true), width: 44, padding: 0 }}>×</button>}
+                      {divs.length > 1 && <button onClick={() => set("divisions", divs.filter((_, j) => j !== i))} aria-label="Remove division" style={{ ...btnStyle(TM.live, true), padding: "0 10px", fontSize: 14 }}>Remove</button>}
                     </div>
                     <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                       {sports.map(s => (
@@ -5154,7 +5173,7 @@
                   try { await rtdb.ref("challengeKeys/" + code).set(k); } catch (e) { setMsg("Couldn't make the link: " + e.message); return; }
                   const link = location.origin + location.pathname + "?challenge=" + encodeURIComponent(code) + "&cohost=" + k;
                   try { await navigator.clipboard.writeText(link); setMsg("Co-host link copied. Send it to your co-host; it works once."); } catch (_) { prompt("Copy this co-host link:", link); }
-                }} style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 15, marginTop: 8 }}>🔗 Copy a co-host invite link</button>
+                }} style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 15, marginTop: 8 }}><LineIcon name="link" inline />Copy a co-host invite link</button>
               <div style={TM_CAPTION}>A co-host can change this challenge's setup, logo and entrants, the same as you, but can't host other events. They open the link while signed in. Each link works once.</div>
             </div>}
             <div style={{ ...rowStyle(), marginBottom: 12 }}>
@@ -5178,7 +5197,7 @@
                   const url = "https://timeathon.com/?challenge=" + code;
                   try { if (navigator.share) { await navigator.share({ title: c.name || "Challenge", text: `Join ${c.name || "the challenge"} on Timeathon:`, url }); return; } } catch (_) { return; }
                   try { await navigator.clipboard.writeText(url); setMsg("Link copied: " + url); } catch (_) { setMsg(url); }
-                }} style={{ ...btnStyle(TM.ink, true), minHeight: 46 }}>📤 Share link</button>
+                }} style={{ ...btnStyle(TM.ink, true), minHeight: 46 }}><LineIcon name="share" inline />Share link</button>
               </div>
               <div style={{ ...TM_LABEL, marginTop: 12 }}>Invite people</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -12879,7 +12898,7 @@
                                 <button onClick={() => openChallenge(code, "add")} style={{ ...btnStyle(TM.ink, true), flex: 1, minHeight: 52 }}>+ {chIsGoal(c) ? "Add activity" : "Add a run"}</button>
                               </div>
                             )}
-                            {over && <button onClick={() => openChallenge(code)} style={{ ...btnStyle(TM.warn), width: "100%", minHeight: 46, marginTop: 10 }}>🏅 Results & my certificate</button>}
+                            {over && <button onClick={() => openChallenge(code)} style={{ ...btnStyle(TM.warn), width: "100%", minHeight: 46, marginTop: 10 }}><LineIcon name="medal" inline />Results & my certificate</button>}
                           </div>
                         );
                       })}
@@ -13789,9 +13808,9 @@ Start a new race anyway?`)) return;
                                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                                     {res.length > 0
                                       ? <button onClick={() => { selectMode("triathlon"); setArchiveOpenId(res[0].id); setView("archive"); }}
-                                          style={{ ...btnStyle(TM.ink, true), minHeight: 38, padding: "0 10px", fontSize: 14 }}>📊 Results</button>
+                                          style={{ ...btnStyle(TM.ink, true), minHeight: 38, padding: "0 10px", fontSize: 14 }}><LineIcon name="chart" inline />Results</button>
                                       : savedArchive.length > 0 && <button onClick={() => setLinkingRace(r.race.id)}
-                                          style={{ ...btnStyle(TM.ink, true), minHeight: 38, padding: "0 10px", fontSize: 14 }}>🔗 Link results</button>}
+                                          style={{ ...btnStyle(TM.ink, true), minHeight: 38, padding: "0 10px", fontSize: 14 }}><LineIcon name="link" inline />Link results</button>}
                                     {pc ? (<>
                                       <button onClick={() => loadPhotosByCode(pc)} style={{ ...btnStyle(TM.swim, true), minHeight: 38, padding: "0 10px", fontSize: 14 }}>
                                         📷 {(hostAlbums[pc] && hostAlbums[pc].name) || "Photos"} · {pc}
@@ -13829,7 +13848,7 @@ Start a new race anyway?`)) return;
                               <div style={{ display: "flex", gap: 6 }}>
                                 <button onClick={r.open} style={{ ...btnStyle(TM.ink), minHeight: 46, padding: "0 16px", flex: 1 }}>Open</button>
                                 <button onClick={() => setDeleteConfirm(r.key)} aria-label={`Delete ${r.name}`}
-                                  style={{ ...btnStyle(TM.ink, true), width: 46, minWidth: 46, padding: 0, fontSize: 22 }}>×</button>
+                                  style={{ ...btnStyle(TM.ink, true), padding: "0 10px", fontSize: 14 }}>Delete</button>
                               </div>
                             )}
                           </div>
@@ -13869,15 +13888,16 @@ Start a new race anyway?`)) return;
                       </button>
                       <button onClick={() => setCloseCurConfirm(true)} aria-label="Close this race"
                         style={{ position: "absolute", top: 4, right: 6, width: 36, height: 36, border: "none", background: "transparent",
-                                 color: clockRunning ? "#FFFFFF" : TM.ink, fontSize: 22, fontWeight: 900, cursor: "pointer" }}>×</button>
+                                 color: clockRunning ? "#FFFFFF" : TM.ink, fontSize: 14, fontWeight: 800, cursor: "pointer" }}>Close</button>
                     </div>
                   )
                 );
                 const menuBtn = (label, sub, go, colour, icon) => (
                   <button key={label} onClick={go}
-                    style={{ ...rowStyle(colour), display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 64, cursor: "pointer", textAlign: "left", color: TM.ink }}>
+                    style={{ ...rowStyle(colour), display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 64, cursor: "pointer", textAlign: "left", color: TM.ink }}>
+                    {icon && LINE_ICON[icon] ? <span className="tm-chicon" style={{ background: colour || TM.ink }}><LineIcon name={icon} size={20} /></span> : null}
                     <span style={{ flex: 1 }}>
-                      <span style={{ display: "block", fontSize: 17, fontWeight: 800 }}>{icon ? icon + " " : ""}{label}</span>
+                      <span style={{ display: "block", fontSize: 17, fontWeight: 800 }}>{icon && !LINE_ICON[icon] ? icon + " " : ""}{label}</span>
                       {sub && <span style={{ display: "block", ...TM_CAPTION }}>{sub}</span>}
                     </span>
                     <ArrowIcon size={24} />
@@ -13911,7 +13931,7 @@ Start a new race anyway?`)) return;
                           </div>
                           <div style={{ ...TM_CAPTION, marginTop: 6 }}>Just go — no route, no date. It records and shares live under your name; name it when you finish. Use "New ride or run" for a planned route or an event.</div>
                           <button id="wk-open" onClick={() => { setWorkoutPickOpen(o => !o); setWorkoutDraft(null); }}
-                            style={{ ...btnStyle(TM.run, !workoutPickOpen), width: "100%", minHeight: 56, marginTop: 12, fontSize: 18 }}>📋 Run a workout</button>
+                            style={{ ...btnStyle(TM.run, !workoutPickOpen), width: "100%", minHeight: 56, marginTop: 12, fontSize: 18 }}><LineIcon name="list" inline />Run a workout</button>
                           {workoutPickOpen && !workoutDraft && (
                             <div style={{ ...rowStyle(TM.run), marginTop: 10 }}>
                               <div style={{ ...TM_LABEL }}>Your workouts</div>
@@ -13951,7 +13971,7 @@ Start a new race anyway?`)) return;
                                   <span>–</span>
                                   <input aria-label="Pace to" value={s.pHi} placeholder="7:45" inputMode="numeric" onChange={e => upd(bi, si, x => wkSetPace(x, x.pLo, e.target.value))} style={{ ...inp, width: 66 }} />
                                   <span style={{ ...TM_CAPTION }}>/{w.units}</span>
-                                  <button aria-label="Remove step" onClick={() => del(bi, si)} style={{ ...btnStyle("#C8102E", true), minHeight: 44, padding: "0 10px", marginLeft: "auto" }}>✕</button>
+                                  <button aria-label="Remove step" onClick={() => del(bi, si)} style={{ ...btnStyle("#C8102E", true), minHeight: 44, padding: "0 10px", marginLeft: "auto" }}>Remove</button>
                                 </span>
                               </div>
                             );
@@ -13971,7 +13991,7 @@ Start a new race anyway?`)) return;
                                       <span style={{ fontWeight: 800 }}>Repeat</span>
                                       <input aria-label="Repeat count" value={b.repeat} inputMode="numeric" onChange={e => upd(bi, null, x => ({ ...x, repeat: e.target.value.trim() === "" ? "" : Math.max(1, Math.min(50, parseInt(e.target.value) || 1)) }))} style={{ ...inp, width: 60 }} />
                                       <span style={{ fontWeight: 800 }}>times</span>
-                                      <button aria-label="Remove repeat" onClick={() => del(bi)} style={{ ...btnStyle("#C8102E", true), minHeight: 40, padding: "0 10px", marginLeft: "auto" }}>✕</button>
+                                      <button aria-label="Remove repeat" onClick={() => del(bi)} style={{ ...btnStyle("#C8102E", true), minHeight: 40, padding: "0 10px", marginLeft: "auto" }}>Remove</button>
                                     </div>
                                     {(b.steps || []).map((s, si) => stepRow(s, bi, si))}
                                     <button onClick={() => upd(bi, null, x => ({ ...x, steps: [...(x.steps || []), wkNewStep("recover")] }))} style={{ ...btnStyle(TM.run, true), minHeight: 40, marginTop: 6, fontSize: 15 }}>+ Step in this repeat</button>
@@ -14013,12 +14033,12 @@ Start a new race anyway?`)) return;
                           <div style={{ ...rowStyle(), ...TM_CAPTION }}>Nothing in the works. Start a new one above{past.length ? ", or bring one back from Past" : ""}.</div>
                         ) : <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{up.map(renderCard)}</div>}
                         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 14 }}>
-                          {menuBtn(`Past ${K.label.toLowerCase()}s`, past.length ? n(past.length) : "None yet", () => { setPastOpen(true); window.scrollTo(0, 0); }, TM.ink, "🗂")}
-                          {k === "triathlon" && menuBtn("Results", savedArchive.length ? `${savedArchive.length} finished` : "None yet", () => { selectMode("triathlon"); setView("archive"); }, K.colour, "📊")}
-                          {(k === "triathlon" || k === "bike" || k === "challenge") && menuBtn("Photo library", "Albums parents and athletes open by code", () => { setAlbumDraft(null); setAlbumMsg(null); setView("photos"); }, K.colour, "📷")}
-                          {k === "triathlon" && menuBtn("Athletes", "Everyone who's raced with you", () => { selectMode("triathlon"); setView("athletes"); }, K.colour, "👥")}
-                          {k === "triathlon" && menuBtn("Devices", "Bluetooth sensors, Keiser bikes, Garmin watch", () => { selectMode("triathlon"); setView("devices"); }, K.colour, "📡")}
-                          {k === "triathlon" && menuBtn("Manual entry", "Type in times from a race that already happened", () => { selectMode("triathlon"); setView("manual"); }, K.colour, "✍")}
+                          {menuBtn(`Past ${K.label.toLowerCase()}s`, past.length ? n(past.length) : "None yet", () => { setPastOpen(true); window.scrollTo(0, 0); }, TM.ink, "folder")}
+                          {k === "triathlon" && menuBtn("Results", savedArchive.length ? `${savedArchive.length} finished` : "None yet", () => { selectMode("triathlon"); setView("archive"); }, K.colour, "chart")}
+                          {(k === "triathlon" || k === "bike" || k === "challenge") && menuBtn("Photo library", "Albums parents and athletes open by code", () => { setAlbumDraft(null); setAlbumMsg(null); setView("photos"); }, K.colour, "camera")}
+                          {k === "triathlon" && menuBtn("Athletes", "Everyone who's raced with you", () => { selectMode("triathlon"); setView("athletes"); }, K.colour, "people")}
+                          {k === "triathlon" && menuBtn("Devices", "Bluetooth sensors, Keiser bikes, Garmin watch", () => { selectMode("triathlon"); setView("devices"); }, K.colour, "sensor")}
+                          {k === "triathlon" && menuBtn("Manual entry", "Type in times from a race that already happened", () => { selectMode("triathlon"); setView("manual"); }, K.colour, "pen")}
                         </div>
                         {(k === "triathlon" || k === "bike" || k === "challenge") && (
                           <div style={{ ...rowStyle(), marginTop: 14 }}>
@@ -14488,7 +14508,7 @@ Start a new race anyway?`)) return;
                             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                               <button onClick={() => openRaceAsViewer("triathlon", w.code)} style={{ ...btnStyle((todayRaces || []).some(r => r.code === w.code && liveNowOf(r)) ? TM.live : TM.ink), minHeight: 44, flex: "1 1 120px", fontSize: 15 }}>{(todayRaces || []).some(r => r.code === w.code && liveNowOf(r)) ? "● Watch live →" : "Results →"}</button>
                               {racePhotoCodes[w.code] ? (
-                                <button onClick={() => loadPhotosByCode(racePhotoCodes[w.code])} style={{ ...btnStyle(TM.swim, true), minHeight: 44, flex: "1 1 120px", fontSize: 15 }}>📷 Photos</button>
+                                <button onClick={() => loadPhotosByCode(racePhotoCodes[w.code])} style={{ ...btnStyle(TM.swim, true), minHeight: 44, flex: "1 1 120px", fontSize: 15 }}><LineIcon name="camera" inline />Photos</button>
                               ) : null}
                             </div>
                           </div>
@@ -14533,7 +14553,7 @@ Start a new race anyway?`)) return;
                     </div>
                   )}
                   <div style={{ ...rowStyle(), marginTop: 28 }}>
-                    <label htmlFor="spectate-photo-code" style={{ ...TM_LABEL }}>📷 Race photos</label>
+                    <label htmlFor="spectate-photo-code" style={{ ...TM_LABEL }}><LineIcon name="camera" inline />Race photos</label>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input id="spectate-photo-code" value={photoCodeInput} autoCapitalize="characters" autoComplete="off"
                         onChange={e => setPhotoCodeInput(normCode(e.target.value))} placeholder="Type photo code"
@@ -14695,7 +14715,7 @@ Start a new race anyway?`)) return;
                             setManualResults(null);
                           }} placeholder="Last"
                             style={{ flex: 1, minWidth: 0, background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 4, padding: "8px 8px", color: "#1A1714", fontSize: 14, outline: "none" }} />
-                          <button onClick={() => removeManualAth(ma.id)} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 18, cursor: "pointer", padding: "0 6px" }}>&times;</button>
+                          <button onClick={() => removeManualAth(ma.id)} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>Remove</button>
                         </div>
                         <div style={{ display: "flex", gap: 8, marginLeft: 38, flexWrap: "wrap", marginBottom: 6 }}>
                           <select value={ma.gender} onChange={e => updateManualAth(ma.id, "gender", e.target.value)}
@@ -14760,7 +14780,7 @@ Start a new race anyway?`)) return;
                         <div style={{ background: "#ECE5D6", borderTop: "2px solid #C8102E", borderRadius: "12px 12px 0 0", width: "100%", maxWidth: 500, maxHeight: "70vh", display: "flex", flexDirection: "column", padding: "16px 16px 24px" }}>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                             <div style={{ fontSize: 14, fontWeight: 700, color: "#1A1714", letterSpacing: 1 }}>Add Athlete</div>
-                            <button onClick={() => { setShowManualAthletePicker(false); setManualAthletePickerSearch(""); }} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 20, cursor: "pointer", padding: 0 }}>&times;</button>
+                            <button onClick={() => { setShowManualAthletePicker(false); setManualAthletePickerSearch(""); }} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: 0 }}>Close</button>
                           </div>
                           <input autoFocus value={manualAthletePickerSearch} onChange={e => setManualAthletePickerSearch(e.target.value)} placeholder="Search athletes…"
                             style={{ background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 6, padding: "9px 12px", color: "#1A1714", fontSize: 14, outline: "none", marginBottom: 10, width: "100%", boxSizing: "border-box" }} />
@@ -14801,7 +14821,7 @@ Start a new race anyway?`)) return;
                                 Results — {finishers.length} Finisher{finishers.length !== 1 ? "s" : ""}
                               </div>
                               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                                <button onClick={() => printArchivedResults(resultsRace)} style={{ ...btnStyle("#1F5FBF", true), padding: "5px 10px", fontSize: 14 }}>📊 Print Results</button>
+                                <button onClick={() => printArchivedResults(resultsRace)} style={{ ...btnStyle("#1F5FBF", true), padding: "5px 10px", fontSize: 14 }}><LineIcon name="chart" inline />Print Results</button>
                                 <button onClick={() => printArchivedCert(resultsRace, null)} style={{ ...btnStyle("#9A6400", true), padding: "5px 10px", fontSize: 14 }}>🏆 All Certs</button>
                                 <button onClick={() => {
                                   const entry = { ...resultsRace, id: "manual_" + Date.now() };
@@ -14811,7 +14831,7 @@ Start a new race anyway?`)) return;
                                   if (currentUser) rtdb.ref("users/" + currentUser.uid + "/archive").set(updated).catch(console.error);
                                   setManualSavedMsg("Saved to Past Results!");
                                   setTimeout(() => setManualSavedMsg(""), 3000);
-                                }} style={{ ...btnStyle("#1E7A45", true), padding: "5px 10px", fontSize: 14 }}>💾 Save</button>
+                                }} style={{ ...btnStyle("#1E7A45", true), padding: "5px 10px", fontSize: 14 }}><LineIcon name="save" inline />Save</button>
                               </div>
                             </div>
                             {manualSavedMsg && <div style={{ color: "#1E7A45", fontSize: 14, fontWeight: 700, marginBottom: 10, textAlign: "center" }}>{manualSavedMsg}</div>}
@@ -14863,7 +14883,7 @@ Start a new race anyway?`)) return;
                               <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#5C5348", marginBottom: 8 }}>Individual Certificates</div>
                               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                                 {finishers.map(ath => (
-                                  <button key={ath.id} onClick={() => printArchivedCert(resultsRace, ath)} style={{ ...btnStyle("#9A6400", true), padding: "4px 12px", fontSize: 14 }}>🏅 {ath.name}</button>
+                                  <button key={ath.id} onClick={() => printArchivedCert(resultsRace, ath)} style={{ ...btnStyle("#9A6400", true), padding: "4px 12px", fontSize: 14 }}><LineIcon name="medal" inline />{ath.name}</button>
                                 ))}
                               </div>
                             </div>
@@ -14910,7 +14930,7 @@ Start a new race anyway?`)) return;
                                   <button onClick={() => setArchiveDeleteConfirm(null)} style={{ ...btnStyle("#5C5348", true), padding: "3px 8px", fontSize: 14 }}>No</button>
                                 </div>
                               ) : (
-                                <button onClick={() => setArchiveDeleteConfirm(race.id)} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 22, cursor: "pointer", padding: "0 4px", minHeight: 36, flexShrink: 0 }} aria-label="Delete these results">&times;</button>
+                                <button onClick={() => setArchiveDeleteConfirm(race.id)} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px", minHeight: 36, flexShrink: 0 }} aria-label="Delete these results">Delete</button>
                               )}
                               </div>
                               {race.photoCode ? (
@@ -14923,7 +14943,7 @@ Start a new race anyway?`)) return;
                               <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                                 <button onClick={() => race.photoCode && hostAlbums[race.photoCode]
                                   ? openAlbumEditor({ name: hostAlbums[race.photoCode].name, link: hostAlbums[race.photoCode].folderId ? "https://drive.google.com/drive/folders/" + hostAlbums[race.photoCode].folderId : "", code: race.photoCode, raceId: race.id, editing: race.photoCode })
-                                  : openAlbumEditor({ name: race.name, raceId: race.id })} style={{ ...btnStyle("#1F5FBF", true), minHeight: 44, padding: "0 6px", fontSize: 15, flex: "1 1 0", whiteSpace: "nowrap" }}>📷 Photos</button>
+                                  : openAlbumEditor({ name: race.name, raceId: race.id })} style={{ ...btnStyle("#1F5FBF", true), minHeight: 44, padding: "0 6px", fontSize: 15, flex: "1 1 0", whiteSpace: "nowrap" }}><LineIcon name="camera" inline />Photos</button>
                                 <button onClick={() => printArchivedCert(race, null)} style={{ ...btnStyle("#9A6400", true), minHeight: 44, padding: "0 6px", fontSize: 15, flex: "1 1 0", whiteSpace: "nowrap" }}>🏆 Certs</button>
                                 <button onClick={() => setArchiveOpenId(isOpen ? null : race.id)} aria-expanded={isOpen}
                                   style={{ ...btnStyle(TM.ink, !isOpen), minHeight: 44, padding: "0 6px", fontSize: 15, flex: "1 1 0", whiteSpace: "nowrap" }}>{isOpen ? "Hide ▲" : "Results ▼"}</button>
@@ -15085,7 +15105,7 @@ Start a new race anyway?`)) return;
                                 style={{ ...btnStyle(TM.ink, true), minHeight: 40, padding: "0 14px", fontSize: 15 }}>Edit</button>
                               {!a.folderId && (
                                 <button onClick={async () => { const cur = (await rtdb.ref("photoAlbums/" + code + "/open").once("value")).val() === true; await rtdb.ref("photoAlbums/" + code + "/open").set(!cur).catch(() => {}); setAlbumMsg({ ok: true, text: !cur ? `“${a.name}” is open — athletes and spectators can add photos.` : `“${a.name}” is closed — only you can add photos.` }); }}
-                                  style={{ ...btnStyle(TM.ink, true), minHeight: 40, padding: "0 14px", fontSize: 15 }}>👥 Open / close for everyone</button>
+                                  style={{ ...btnStyle(TM.ink, true), minHeight: 40, padding: "0 14px", fontSize: 15 }}><LineIcon name="people" inline />Open / close for everyone</button>
                               )}
                               {a.folderId && (
                                 <a href={"https://drive.google.com/drive/folders/" + a.folderId} target="_blank" rel="noopener noreferrer"
@@ -15190,7 +15210,7 @@ Start a new race anyway?`)) return;
                                       if (isEditing) { setEditingAthleteKey(null); setEditingAthleteData(null); }
                                       else { setEditingAthleteKey(ath.key); setEditingAthleteData({ name: ath.name, gender: ath.gender || "Male", ageGroup: ath.ageGroup || ageGroups[0], dob: ath.dob || "" }); }
                                     }} style={{ background: isEditing ? "#ECE5D6" : "none", border: isEditing ? "2px solid #D9CFBC" : "none", color: isEditing ? "#1F5FBF" : "#5C5348", fontSize: 14, cursor: "pointer", padding: "4px 8px", borderRadius: 4, flexShrink: 0, lineHeight: 1 }}>
-                                      {isEditing ? "✕" : "✎"}
+                                      {isEditing ? "Done" : <><LineIcon name="pen" inline />Edit</>}
                                     </button>
                                   </div>
 
@@ -15261,7 +15281,7 @@ Start a new race anyway?`)) return;
                             <button onClick={() => { setTimedCode(c); setTimedViewer(true); setView("timed"); }} style={{ ...btnStyle((todayRaces || []).some(r => r.code === c && liveNowOf(r)) ? TM.live : "#1E7A45"), padding: "6px 14px", fontSize: 14 }}>
                               {(todayRaces || []).some(r => r.code === c && liveNowOf(r)) ? "● Live →" : "Open →"}</button>
                             <button aria-label="Remove" onClick={() => { if (currentUser) rtdb.ref("users/" + currentUser.uid + "/timedEntries/" + c).remove().catch(() => {}); }}
-                              style={{ background: "none", border: "none", color: "#5C5348", fontSize: 18, cursor: "pointer", padding: "0 4px" }}>×</button>
+                              style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px" }}>Remove</button>
                           </div>
                         ))}
                       </div>
@@ -15289,9 +15309,9 @@ Start a new race anyway?`)) return;
                                 </>
                               ) : (
                                 <>
-                                  {racePhotoCodes[jr.code] ? <button onClick={() => loadPhotosByCode(racePhotoCodes[jr.code])} style={{ ...btnStyle(TM.swim, true), padding: "6px 10px", fontSize: 14 }}>📷 Photos</button> : null}
+                                  {racePhotoCodes[jr.code] ? <button onClick={() => loadPhotosByCode(racePhotoCodes[jr.code])} style={{ ...btnStyle(TM.swim, true), padding: "6px 10px", fontSize: 14 }}><LineIcon name="camera" inline />Photos</button> : null}
                                   <button onClick={() => rejoinRace(jr.code)} style={{ ...btnStyle("#1E7A45"), padding: "6px 14px", fontSize: 14 }}>Rejoin</button>
-                                  <button onClick={() => setDeleteJoinedConfirm(jr.code)} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 18, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>&times;</button>
+                                  <button onClick={() => setDeleteJoinedConfirm(jr.code)} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>Remove</button>
                                 </>
                               )}
                             </div>
@@ -15316,7 +15336,7 @@ Start a new race anyway?`)) return;
                       </div>
                       {regError && <div style={{ fontSize: 14, color: "#C8102E", marginTop: 8 }}>{regError}</div>}
                   <div style={{ ...rowStyle(), marginTop: 28 }}>
-                    <label htmlFor="join-photo-code" style={{ ...TM_LABEL }}>📷 Race photos</label>
+                    <label htmlFor="join-photo-code" style={{ ...TM_LABEL }}><LineIcon name="camera" inline />Race photos</label>
                     <div style={{ display: "flex", gap: 8 }}>
                       <input id="join-photo-code" value={photoCodeInput} autoCapitalize="characters" autoComplete="off"
                         onChange={e => setPhotoCodeInput(normCode(e.target.value))} placeholder="Type photo code"
@@ -15427,7 +15447,7 @@ Start a new race anyway?`)) return;
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ fontSize: 14, color: "#1A1714", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dev.name}</div>
                                   <div style={{ fontSize: 14, color: "#5C5348" }}>
-                                    {hr != null && <span style={{ color: "#1E7A45" }}>❤️ {hr} bpm</span>}
+                                    {hr != null && <span style={{ color: "#1E7A45" }}><LineIcon name="heart" inline />{hr} bpm</span>}
                                     {spd != null && <span style={{ marginLeft: hr != null ? 8 : 0 }}>{(spd * 0.621).toFixed(1)} mph</span>}
                                     {cad != null && <span style={{ marginLeft: 6 }}>{cad} rpm</span>}
                                     {distMi != null && <span style={{ marginLeft: 6 }}>{distMi.toFixed(2)} mi</span>}
@@ -15478,7 +15498,7 @@ Start a new race anyway?`)) return;
                           {/* Course map preview while picking name */}
                           {(joinRace.waypoints || []).some(w => w.lat !== null) && (
                             <div style={{ marginBottom: 14, borderRadius: 8, overflow: "hidden", border: "2px solid #D9CFBC", position: "relative", zIndex: 0, isolation: "isolate", contain: "layout paint" }}>
-                              <div style={{ fontSize: 14, letterSpacing: 1.2, color: "#1F5FBF", padding: "7px 12px", background: "#ECE5D6" }}>📍 RACE COURSE</div>
+                              <div style={{ fontSize: 14, letterSpacing: 1.2, color: "#1F5FBF", padding: "7px 12px", background: "#ECE5D6" }}><LineIcon name="pin" inline />RACE COURSE</div>
                               <div ref={joinMapContainerRef} style={{ height: 200 }} />
                             </div>
                           )}
@@ -15534,8 +15554,8 @@ Start a new race anyway?`)) return;
                                 <div className="tm-metric" style={{ fontSize: 48, letterSpacing: 0, color: me.dnf ? TM.live : TM.ink, lineHeight: 1.1 }}>{me.dnf ? "DNF" : chip != null ? fmtSplit(chip) : "—"}</div>
                                 {place && <div style={{ fontSize: 18, fontWeight: 800, marginTop: 4 }}>{place <= 3 ? ["🥇","🥈","🥉"][place - 1] + " " : ""}{ord(place)} in {feed.label}</div>}
                                 {!me.dnf && <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                                  <button onClick={() => openCertShare(joinLiveData, me, "share")} style={{ ...btnStyle(TM.ink), flex: 1, fontSize: 16 }}>📤 Share certificate</button>
-                                  <button onClick={() => openCertShare(joinLiveData, me, "save")} style={{ ...btnStyle(TM.ink, true), flex: 1, fontSize: 16 }}>⬇ Save certificate</button>
+                                  <button onClick={() => openCertShare(joinLiveData, me, "share")} style={{ ...btnStyle(TM.ink), flex: 1, fontSize: 16 }}><LineIcon name="share" inline />Share certificate</button>
+                                  <button onClick={() => openCertShare(joinLiveData, me, "save")} style={{ ...btnStyle(TM.ink, true), flex: 1, fontSize: 16 }}><LineIcon name="save" inline />Save certificate</button>
                                 </div>}
                               </div>
                             );
@@ -15568,7 +15588,7 @@ Start a new race anyway?`)) return;
                             {!joinGpsActive && !watchToken && raceNeedsGps(joinLiveData || joinRace) && (
                               <button onClick={startGpsTracking} style={{ ...btnStyle(TM.run), minHeight: 40, padding: "0 12px", fontSize: 15, flexShrink: 0 }}>▶ Start GPS</button>
                             )}
-                            {(() => { const hrDev = btDevices.find(d => d.readings.heartRate != null); return hrDev ? <span style={{ fontSize: 14, color: "#1E7A45", fontWeight: 700, flexShrink: 0 }}>❤️ {hrDev.readings.heartRate}</span> : null; })()}
+                            {(() => { const hrDev = btDevices.find(d => d.readings.heartRate != null); return hrDev ? <span style={{ fontSize: 14, color: "#1E7A45", fontWeight: 700, flexShrink: 0 }}><LineIcon name="heart" inline />{hrDev.readings.heartRate}</span> : null; })()}
                             <div style={{ fontSize: 14, color: "#5C5348" }}>
                               {rosterWithSignups(joinLiveData || joinRace)[joinAthIdx]?.name}
                               <button onClick={() => setJoinAthIdx(null)} style={{ fontSize: 14, color: "#5C5348", background: "none", border: "none", cursor: "pointer", padding: "0 0 0 10px", textDecoration: "underline" }}>not you? change</button>
@@ -15578,7 +15598,7 @@ Start a new race anyway?`)) return;
                           {/* Live GPS map with waypoints + trail — not on a race without a course map */}
                           {(joinLiveData || joinRace)?.courseMap !== false && <div style={{ marginBottom: 12, borderRadius: 8, overflow: "hidden", border: "2px solid #D9CFBC", position: "relative", zIndex: 0, isolation: "isolate", contain: "layout paint" }}>
                             <div style={{ fontSize: 14, letterSpacing: 1.2, color: "#1E7A45", padding: "7px 12px", background: "#ECE5D6", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                              <span>📍 RACE MAP</span>
+                              <span><LineIcon name="pin" inline />RACE MAP</span>
                               {joinGpsTrail.length > 0 && <span style={{ color: "#5C5348" }}>{joinGpsTrail.length} pts tracked</span>}
                             </div>
                             <div ref={joinMapContainerRef} style={{ height: 260 }} />
@@ -15716,7 +15736,7 @@ Start a new race anyway?`)) return;
                             return (
                               <div style={{ background: "#ECE5D6", borderRadius: 8, padding: "10px 14px", marginBottom: 12, border: "2px solid #D9CFBC" }}>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                  <div style={{ fontSize: 14, color: "#1E7A45", letterSpacing: 1.2 }}>❤️ HEART RATE</div>
+                                  <div style={{ fontSize: 14, color: "#1E7A45", letterSpacing: 1.2 }}><LineIcon name="heart" inline />HEART RATE</div>
                                   <div style={{ fontFamily: "var(--tm-font)", fontSize: 30, color: "#1E7A45", letterSpacing: 1, lineHeight: 1 }}>
                                     {hrDev.readings.heartRate} <span style={{ fontSize: 14, color: "#5C5348" }}>bpm</span>
                                   </div>
@@ -15735,7 +15755,7 @@ Start a new race anyway?`)) return;
                               <div style={{ background: "#ECE5D6", borderRadius: 8, padding: "10px 14px", marginBottom: 12, border: `2px solid ${watchConnected ? "#D9CFBC" : "#D9CFBC"}` }}>
                                 {/* Header row */}
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: watchConnected ? 10 : 6 }}>
-                                  <div style={{ fontSize: 14, color: "#1F5FBF", letterSpacing: 1.2 }}>⌚ GARMIN WATCH <span style={{ color: "#5C5348", letterSpacing: 0 }}>· optional</span></div>
+                                  <div style={{ fontSize: 14, color: "#1F5FBF", letterSpacing: 1.2 }}><LineIcon name="watch" inline />GARMIN WATCH <span style={{ color: "#5C5348", letterSpacing: 0 }}>· optional</span></div>
                                   {watchConnected
                                     ? <span style={{ fontSize: 14, color: "#1E7A45", letterSpacing: 1, animation: "gpsping 1.4s ease-out infinite" }}>● WORKOUT ACTIVE</span>
                                     : watchToken && <span style={{ fontSize: 14, color: "#5C5348" }}>Waiting for watch…</span>}
@@ -16036,7 +16056,7 @@ Start a new race anyway?`)) return;
 
                     {!joinRace || joinAthIdx === null ? (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                        <button onClick={() => setView("join")} style={{ ...btnStyle("#1F5FBF", true), flex: "1 1 180px" }}>⌚ Connect Garmin watch</button>
+                        <button onClick={() => setView("join")} style={{ ...btnStyle("#1F5FBF", true), flex: "1 1 180px" }}><LineIcon name="watch" inline />Connect Garmin watch</button>
                         <a href={GARMIN_STORE_URL} target="_blank" rel="noopener" style={{ fontSize: 14, color: "#1F5FBF" }}>Get the watch app</a>
                       </div>
                     ) : !watchToken ? (
@@ -16275,7 +16295,7 @@ Start a new race anyway?`)) return;
                       </div>
                     )}
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <button onClick={downloadMyData} style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 14, flex: "1 1 160px" }}>⬇ Download my data</button>
+                      <button onClick={downloadMyData} style={{ ...btnStyle(TM.ink, true), minHeight: 44, fontSize: 14, flex: "1 1 160px" }}><LineIcon name="save" inline />Download my data</button>
                       <button onClick={() => { setDeleteStep(1); setPrivacyMsg(""); }} style={{ ...btnStyle(TM.live, true), minHeight: 44, fontSize: 14, flex: "1 1 160px" }}>Delete my account</button>
                     </div>
                     {deleteStep > 0 && (
@@ -16329,7 +16349,7 @@ Start a new race anyway?`)) return;
                 return (
                   <div style={{ paddingTop: 8 }}>
                     {liveRace && liveRace.photoCode && (
-                      <button onClick={() => loadPhotosByCode(liveRace.photoCode)} style={{ ...btnStyle(TM.swim, true), width: "100%", marginBottom: 10 }}>📷 Race photos</button>
+                      <button onClick={() => loadPhotosByCode(liveRace.photoCode)} style={{ ...btnStyle(TM.swim, true), width: "100%", marginBottom: 10 }}><LineIcon name="camera" inline />Race photos</button>
                     )}
                     {/* A parent marks which athletes are theirs: starred here, picked for lap
                         counting, and remembered by name for the next race. */}
@@ -16401,7 +16421,7 @@ Start a new race anyway?`)) return;
                         </div>
 
                         <div style={{ textAlign: "center", marginBottom: 16 }}>
-                          <div style={{ fontSize: 28, marginBottom: 6 }}>📷</div>
+                          <div style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}><LineIcon name="camera" size={40} /></div>
                           <div style={{ fontFamily: "var(--tm-font)", fontSize: 22, letterSpacing: 0.5, color: "#1F5FBF" }}>View Race Photos</div>
                           <div style={{ fontSize: 14, color: "#5C5348", marginTop: 3 }}>Enter the photo code from the race organizer</div>
                         </div>
@@ -16521,7 +16541,7 @@ Start a new race anyway?`)) return;
                                   <div style={{ flex: 1, minWidth: 0 }}>
                                     <div style={{ fontWeight: 700, fontSize: 15, color: "#1A1714", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                       {ath.name}
-                                      {ath.hr && (Date.now() - (ath.hr.t||0) < 15000) && <span style={{ fontSize: 14, color: "#1E7A45", marginLeft: 6, fontWeight: 400 }}>❤️ {ath.hr.bpm}</span>}
+                                      {ath.hr && (Date.now() - (ath.hr.t||0) < 15000) && <span style={{ fontSize: 14, color: "#1E7A45", marginLeft: 6, fontWeight: 400 }}><LineIcon name="heart" inline />{ath.hr.bpm}</span>}
                                     </div>
                                     <div style={{ fontSize: 14, color: "#5C5348", marginTop: 1 }}>{ath.ageGroup}{ath.ageGroup && ath.gender ? " · " : ""}{ath.gender}</div>
                                   </div>
@@ -16534,9 +16554,9 @@ Start a new race anyway?`)) return;
                                         <div style={{ fontFamily: "var(--tm-font)", fontSize: 24, color: "#1E7A45", letterSpacing: 0.5, lineHeight: 1.2 }}>{formatElapsed(ath.finishMs)}</div>
                                         <div style={{ display: "flex", gap: 4, justifyContent: "flex-end", marginTop: 4 }}>
                                           <button onClick={e => { e.stopPropagation(); openCertShare(liveRace, ath, "share"); }} aria-label={`Share ${ath.name}’s certificate`}
-                                            style={{ ...btnStyle(TM.ink, true), minHeight: 36, padding: "0 10px", fontSize: 14 }}>📤 Share</button>
+                                            style={{ ...btnStyle(TM.ink, true), minHeight: 36, padding: "0 10px", fontSize: 14 }}><LineIcon name="share" inline />Share</button>
                                           <button onClick={e => { e.stopPropagation(); openCertShare(liveRace, ath, "save"); }} aria-label={`Save ${ath.name}’s certificate`}
-                                            style={{ ...btnStyle(TM.ink, true), minHeight: 36, padding: "0 10px", fontSize: 14 }}>⬇ Save</button>
+                                            style={{ ...btnStyle(TM.ink, true), minHeight: 36, padding: "0 10px", fontSize: 14 }}><LineIcon name="save" inline />Save</button>
                                         </div>
                                       </div>
                                     ) : ath.started ? (
@@ -16632,11 +16652,11 @@ Start a new race anyway?`)) return;
                                   if (!gps && !ath.hr) return null;
                                   return (
                                     <div style={{ borderTop: "2px solid #D9CFBC", padding: "10px 14px", background: "#ECE5D6" }}>
-                                      <div style={{ fontSize: 14, color: "#1F5FBF", letterSpacing: 1.2, marginBottom: 6 }}>📍 LIVE DATA</div>
+                                      <div style={{ fontSize: 14, color: "#1F5FBF", letterSpacing: 1.2, marginBottom: 6 }}><LineIcon name="pin" inline />LIVE DATA</div>
                                       <div style={{ display: "flex", gap: 14, fontSize: 14, color: "#5C5348", flexWrap: "wrap" }}>
                                         {gps?.distanceMi != null && <span>Distance: <strong style={{ color: "#1A1714" }}>{gps.distanceMi.toFixed(2)} mi</strong></span>}
                                         {gps?.speed != null && gps.speed > 0 && <span>Speed: <strong style={{ color: "#1A1714" }}>{(gps.speed * 2.237).toFixed(1)} mph</strong></span>}
-                                        {ath.hr && (Date.now() - (ath.hr.t||0) < 15000) && <span>❤️ <strong style={{ color: "#1E7A45" }}>{ath.hr.bpm} bpm</strong></span>}
+                                        {ath.hr && (Date.now() - (ath.hr.t||0) < 15000) && <span><LineIcon name="heart" inline /><strong style={{ color: "#1E7A45" }}>{ath.hr.bpm} bpm</strong></span>}
                                         {ath.trainer && (Date.now() - (ath.trainer.t||0) < 15000) && <span>🚲 <strong style={{ color: "#9A6400" }}>{ath.trainer.distMi?.toFixed(2)} mi</strong></span>}
                                       </div>
                                     </div>
@@ -16655,7 +16675,7 @@ Start a new race anyway?`)) return;
                           return (
                             <div style={{ marginTop: 16, borderRadius: 8, overflow: "hidden", border: "2px solid #D9CFBC", position: "relative", zIndex: 0, isolation: "isolate", contain: "layout paint" }}>
                               <div style={{ fontSize: 14, letterSpacing: 1.2, color: "#1E7A45", padding: "8px 12px", background: "#ECE5D6", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                <span>📍 LIVE GPS MAP</span>
+                                <span><LineIcon name="pin" inline />LIVE GPS MAP</span>
                                 {liveRaceCode && <button onClick={() => clearWatchTrails(liveRace?.code)} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 4, color: "#5C5348", fontSize: 14, cursor: "pointer", padding: "2px 8px" }}>🗑 Trails</button>}
                               </div>
                               <div ref={watchMapContainerRef} style={{ height: 220 }} />
@@ -16765,7 +16785,7 @@ Start a new race anyway?`)) return;
                     </div>
                   )}
 
-                  <SetupSection title="Date &amp; Start Time" color="#1E7A45"
+                  <SetupSection title="Date and start time" color="#1E7A45"
                     open={setupStep === 3}
                     summary={eventWhenLabel(eventStartsAt(certConfig.eventDate, certConfig.eventTime)) || "When is the race?"}>
                     <EventWhen date={certConfig.eventDate} time={certConfig.eventTime} lead={certConfig.liveLeadMin}
@@ -16779,24 +16799,23 @@ Start a new race anyway?`)) return;
                   {athletes.map((ath, i) => (
                     <div key={ath.id} data-drag-idx={i}
                       onDragOver={e => onDragOver(e, i)} onDrop={e => onDrop(e, i)}
-                      style={{ marginBottom: 10, borderRadius: 6, outline: dragOverIdx === i && dragIdx !== i ? "2px solid #1F5FBF" : "none", opacity: dragIdx === i ? 0.4 : 1, transition: "opacity 0.15s" }}>
+                      style={{ marginBottom: 10, borderRadius: 8, background: TM.bg, border: `2px solid ${TM.line}`, padding: "10px 10px 10px 6px", outline: dragOverIdx === i && dragIdx !== i ? "3px solid #1F5FBF" : "none", opacity: dragIdx === i ? 0.4 : 1, transition: "opacity 0.15s" }}>
                       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
                         <div
                           draggable
                           onDragStart={e => onDragStart(e, i)} onDragEnd={onDragEnd}
                           onTouchStart={e => onTouchStartDrag(e, i)} onTouchMove={onTouchMoveDrag} onTouchEnd={onTouchEndDrag}
-                          style={{ display: "flex", alignItems: "center", justifyContent: "center", cursor: "grab", color: "#5C5348", fontSize: 20, flexShrink: 0, padding: "0 3px", userSelect: "none", touchAction: "none" }}
-                          title="Drag to reorder">⠿</div>
-                        <div style={{ background: "#ECE5D6", borderRadius: 4, width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "var(--tm-font)", fontSize: 18, color: "#1F5FBF", flexShrink: 0 }}>{i + 1}</div>
-                        <input value={ath.raceNumber != null ? ath.raceNumber : ""} onChange={e => updateRaceNumber(i, e.target.value)} placeholder="#" title="Bib #"
-                          style={{ width: 40, flexShrink: 0, background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 4, padding: "8px 4px", color: "#1F5FBF", fontSize: 14, fontFamily: "var(--tm-font)", letterSpacing: 1, outline: "none", textAlign: "center" }} />
+                          style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "grab", color: TM.inkMuted, flexShrink: 0, width: 34, minHeight: 44, userSelect: "none", touchAction: "none" }}
+                          title="Hold and drag to change the start order"><span style={{ fontFamily: "var(--tm-font)", fontSize: 15, fontWeight: 900, color: TM.ink, lineHeight: 1 }}>{i + 1}</span><LineIcon name="grip" size={20} sw={3.6} /><span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.6 }}>MOVE</span></div>
+                        <input value={ath.raceNumber != null ? ath.raceNumber : ""} onChange={e => updateRaceNumber(i, e.target.value)} placeholder="Bib" title="Bib number" aria-label={`Bib number for ${athleteName(ath) || "athlete " + (i + 1)}`}
+                          style={{ width: 48, flexShrink: 0, background: "#FFFFFF", border: `3px solid ${TM.ink}`, borderRadius: 4, padding: "6px 2px", color: TM.ink, fontSize: 18, fontWeight: 900, fontFamily: "var(--tm-font)", outline: "none", textAlign: "center" }} />
                         <input value={ath.firstName || ""} onChange={e => updateFirstName(i, e.target.value)} placeholder="First"
                           style={{ flex: 1, minWidth: 0, background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 4, padding: "8px 8px", color: "#1A1714", fontSize: 14, outline: "none" }} />
                         <input value={ath.lastName || ""} onChange={e => updateLastName(i, e.target.value)} placeholder="Last"
                           style={{ flex: 1, minWidth: 0, background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 4, padding: "8px 8px", color: "#1A1714", fontSize: 14, outline: "none" }} />
-                        <button onClick={() => removeAthlete(i)} aria-label="Remove athlete" style={{ background: "none", border: "none", color: "#5C5348", fontSize: 18, cursor: "pointer", padding: "0 6px" }}>&times;</button>
+                        <button onClick={() => removeAthlete(i)} aria-label={`Remove ${athleteName(ath) || "athlete " + (i + 1)}`} style={{ background: "none", border: `2px solid ${TM.line}`, borderRadius: 6, color: TM.live, fontSize: 13, fontWeight: 800, cursor: "pointer", padding: "0 8px", minHeight: 38, flexShrink: 0 }}>Remove</button>
                       </div>
-                      <div style={{ display: "flex", gap: 8, marginLeft: 46, flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", gap: 8, marginLeft: 42, flexWrap: "wrap" }}>
                         <select value={ath.gender} onChange={e => updateGender(i, e.target.value)}
                           style={{ background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 4, padding: "5px 10px", color: "#1A1714", fontSize: 14, outline: "none", cursor: "pointer" }}>
                           <option value="Male">Male</option>
@@ -16847,16 +16866,16 @@ Start a new race anyway?`)) return;
 
                   {/* The two ways to add someone, next to the list they add to. */}
                   <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-                    <button onClick={() => { setEmailKind("watch"); setView("email"); }} style={btnStyle(TM.ink, true)}>✉ Email families</button>
+                    <button onClick={() => { setEmailKind("watch"); setView("email"); }} style={btnStyle(TM.ink, true)}><LineIcon name="mail" inline />Email families</button>
                     <button onClick={() => { setAthletePickerSearch(""); setShowAthletePicker(true); }} style={btnStyle("#1E7A45", true)}>+ Add Athlete</button>
                     <button onClick={() => csvInputRef.current.click()} style={btnStyle("#1E7A45", true)}>&#8679; Import roster (Excel / CSV)</button>
-                    <button onClick={downloadRosterTemplate} style={btnStyle(TM.ink, true)}>⬇ Roster template</button>
+                    <button onClick={downloadRosterTemplate} style={btnStyle(TM.ink, true)}><LineIcon name="save" inline />Roster template</button>
                     <input ref={csvInputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv" style={{ display: "none" }} onChange={handleRosterFile} />
                   </div>
                   <div style={{ ...TM_CAPTION, marginTop: 6 }}>A sheet with First name, Last name, Gender, Date of birth and Email (plus Bib, Course, Team if you have them). Anyone already in your athletes is matched to their saved profile.</div>
                   </SetupSection>
 
-                  <SetupSection title="Let Athletes Sign Themselves Up" color="#1E7A45"
+                  <SetupSection title="Let athletes sign themselves up" color="#1E7A45"
                     open={setupStep === 3}
                     summary={registrationOpen
                       ? `Open · code ${registrationCode} · ${regAthleteCount} joined`
@@ -16953,7 +16972,7 @@ Start a new race anyway?`)) return;
                         <div style={{ background: "#ECE5D6", borderTop: "2px solid #1F5FBF", borderRadius: "12px 12px 0 0", width: "100%", maxWidth: 500, maxHeight: "70vh", display: "flex", flexDirection: "column", padding: "16px 16px 24px" }}>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                             <div style={{ fontSize: 14, fontWeight: 700, color: "#1A1714", letterSpacing: 1 }}>Add Athlete</div>
-                            <button onClick={() => { setShowAthletePicker(false); setAthletePickerSearch(""); }} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 20, cursor: "pointer", padding: 0 }}>&times;</button>
+                            <button onClick={() => { setShowAthletePicker(false); setAthletePickerSearch(""); }} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: 0 }}>Close</button>
                           </div>
                           <input
                             autoFocus
@@ -17041,7 +17060,7 @@ Start a new race anyway?`)) return;
                           </div>
                           {courses.length > 1 && (
                             <button onClick={() => removeCourse(course.id)} aria-label={`Remove ${course.name}`}
-                              style={{ ...btnStyle(TM.ink, true), width: 46, minWidth: 46, padding: 0, fontSize: 22 }}>×</button>
+                              style={{ ...btnStyle(TM.ink, true), padding: "0 10px", fontSize: 14 }}>Remove</button>
                           )}
                         </div>
                       ))}
@@ -17209,7 +17228,7 @@ Start a new race anyway?`)) return;
                   </SetupSection>
 
                   {/* ── Age Groups ── */}
-                  <SetupSection title="Age Groups" color="#1F5FBF"
+                  <SetupSection title="" color="#1F5FBF"
                     open={setupStep === 2}
                     summary={ageGroups.length === 0 ? "No age groups — everyone scores together"
                       : `${ageGroups.length} group${ageGroups.length !== 1 ? "s" : ""}: ${ageGroups.join(", ")}`}>
@@ -17219,7 +17238,7 @@ Start a new race anyway?`)) return;
                   </SetupSection>
 
                   {/* ── Certificate & Event Config ── */}
-                  <SetupSection title="Certificate &amp; Event" color="#1F5FBF"
+                  <SetupSection title="Certificate and event" color="#1F5FBF"
                     open={setupStep === 5}
                     summary={[certConfig.eventName, certConfig.orgName, certConfig.customLogoB64 ? "logo added" : ""]
                       .filter(Boolean).join(" · ") || "Name the event that prints on certificates"}>
@@ -17251,13 +17270,13 @@ Start a new race anyway?`)) return;
                                 style={{ flex: "1 1 140px", background: "#FFFDF8", border: "2px solid #D9CFBC", borderRadius: 4, padding: "8px 12px", fontSize: 14 }} />
                             </div>
                             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                              <button onClick={() => setSigOpen(true)} style={{ ...btnStyle(TM.ink, true), padding: "7px 14px", fontSize: 14 }}>✍ Sign again</button>
+                              <button onClick={() => setSigOpen(true)} style={{ ...btnStyle(TM.ink, true), padding: "7px 14px", fontSize: 14 }}><LineIcon name="pen" inline />Sign again</button>
                               <button onClick={() => setHostSig(null)} style={{ background: "none", border: "none", color: "#5C5348", cursor: "pointer", fontSize: 14 }}>Remove</button>
                             </div>
                             <div style={{ ...TM_CAPTION, marginTop: 6 }}>On every certificate, for all your races.</div>
                           </div>
                         ) : (
-                          <button onClick={() => setSigOpen(true)} style={{ ...btnStyle(TM.ink), padding: "10px 16px", fontSize: 15 }}>✍ Add your signature</button>
+                          <button onClick={() => setSigOpen(true)} style={{ ...btnStyle(TM.ink), padding: "10px 16px", fontSize: 15 }}><LineIcon name="pen" inline />Add your signature</button>
                         )}
                       </div>
                     </div>
@@ -17266,7 +17285,7 @@ Start a new race anyway?`)) return;
                   {/* ── GPS Waypoints ── */}
                   {/* `bare` — this panel owns its own padding and the sticky map,
                       so it can't sit inside the section's padded body. */}
-                  <SetupSection title="📍 Course Map &amp; Waypoints" color="#1E7A45" bare
+                  <SetupSection title="Course map and waypoints" color="#1E7A45" bare
                     open={setupStep === 5 && courseMapOn} plain
                     summary={(() => {
                       const placed = waypoints.filter(w => w.lat !== null).length;
@@ -17335,7 +17354,7 @@ Start a new race anyway?`)) return;
                         stays inside the panel — an outward bleed painted over the card. */}
                     <div className="tri-setup-mapstick" style={{ position: "sticky", top: clockBannerH, zIndex: 50, background: "#ECE5D6", padding: "8px 16px 0", boxShadow: "0 10px 14px -8px rgba(11,13,16,0.18)" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                        <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#1E7A45" }}>📍 GPS Waypoints</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#1E7A45" }}><LineIcon name="pin" inline />GPS Waypoints</div>
                         <div style={{ fontSize: 14, color: "#5C5348" }}>
                           {raceDrawLeg ? `— tap to draw the ${raceDrawLeg} course` : "— tap map to place pins"}
                         </div>
@@ -17345,7 +17364,7 @@ Start a new race anyway?`)) return;
                       <div style={{ border: "2px solid #D9CFBC", borderRadius: 8, padding: "10px 12px", marginBottom: 10, background: "#FFFDF8" }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: courseLibrary.length ? 8 : 4 }}>
                           <span style={{ fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: "#5C5348", fontWeight: 700 }}>📚 Saved courses</span>
-                          <button onClick={saveRaceCourseToLibrary} style={{ ...btnStyle("#1E7A45", true), padding: "4px 10px", fontSize: 14 }}>💾 Save this course</button>
+                          <button onClick={saveRaceCourseToLibrary} style={{ ...btnStyle("#1E7A45", true), padding: "4px 10px", fontSize: 14 }}><LineIcon name="save" inline />Save this course</button>
                         </div>
                         {courseLibrary.length === 0 ? (
                           <div style={{ fontSize: 14, color: "#5C5348" }}>None yet. Draw a course and save it, or record one on a bike ride (Bike ride → End Ride → Save route as a course).</div>
@@ -17357,7 +17376,7 @@ Start a new race anyway?`)) return;
                             </div>
                             <button onClick={() => useLibraryCourse(c)} style={{ ...btnStyle("#1F5FBF"), minHeight: 36, padding: "0 12px", fontSize: 14 }}>Use</button>
                             <button onClick={() => renameLibraryCourse(c)} title="Rename" style={{ ...btnStyle("#5C5348", true), minHeight: 36, padding: "0 10px", fontSize: 14 }}>✎</button>
-                            <button onClick={() => deleteLibraryCourse(c)} title="Delete" style={{ ...btnStyle("#C8102E", true), minHeight: 36, padding: "0 10px", fontSize: 14 }}>×</button>
+                            <button onClick={() => deleteLibraryCourse(c)} title="Delete" style={{ ...btnStyle("#C8102E", true), minHeight: 36, padding: "0 10px", fontSize: 14 }}>Delete</button>
                           </div>
                         ))}
                         {courseLibMsg && <div style={{ fontSize: 14, color: "#1E7A45", fontWeight: 700, marginTop: 6 }}>{courseLibMsg}</div>}
@@ -17531,7 +17550,7 @@ Start a new race anyway?`)) return;
                           <button onClick={() => setWpOptsOpen(o => o === wp.id ? null : wp.id)} aria-expanded={wpOptsOpen === wp.id}
                             style={{ background: "none", border: "none", color: "#5C5348", fontSize: 14, fontWeight: 700, cursor: "pointer", padding: "2px 4px", flexShrink: 0 }}>
                             {wpOptsOpen === wp.id ? "Less ▲" : "Options ▼"}</button>
-                          {!wp.fixed && <button onClick={() => setWaypoints(wps => wps.filter(w => w.id !== wp.id))} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 16, cursor: "pointer", lineHeight: 1, padding: "0 2px" }}>&times;</button>}
+                          {!wp.fixed && <button onClick={() => setWaypoints(wps => wps.filter(w => w.id !== wp.id))} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", lineHeight: 1, padding: "0 2px" }}>Remove</button>}
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                           <button onClick={() => { const id = activePlacementId === wp.id ? null : wp.id; activePlacementRef.current = id; setActivePlacementId(id); }}
@@ -17544,7 +17563,7 @@ Start a new race anyway?`)) return;
                           {wp.lat != null
                             ? <div style={{ fontSize: 14, fontWeight: 700, color: "#1E7A45" }} title={`${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}`}>✓ Placed</div>
                             : <div style={{ fontSize: 14, color: "#5C5348" }}>Not placed</div>}
-                          {wp.lat != null && <button onClick={() => setWaypoints(wps => wps.map((w, i) => i === wi ? { ...w, lat: null, lng: null } : w))} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 14, cursor: "pointer" }}>&times;</button>}
+                          {wp.lat != null && <button onClick={() => setWaypoints(wps => wps.map((w, i) => i === wi ? { ...w, lat: null, lng: null } : w))} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer" }}>Clear</button>}
                         </div>
                         {wpOptsOpen === wp.id && (
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8, paddingTop: 8, borderTop: "2px solid #ECE5D6" }}>
@@ -17629,7 +17648,7 @@ Start a new race anyway?`)) return;
                       Saving lives here because it acts on what's on this screen.
                       Loading lives on Home under "Saved Races" — one list, one place,
                       so there's no second copy of it to wonder about. */}
-                  <SetupSection title="Save This Race" color="#1E7A45"
+                  <SetupSection title="Save this race" color="#1E7A45"
                     open={setupStep === 5}
                     summary={loadedRaceId
                       ? "Editing a saved race — Update to keep your changes"
@@ -17709,7 +17728,7 @@ Start a new race anyway?`)) return;
                     </div>
                   )}
                   {!liveRaceCode && clockStarted && !clockRunning && athletes.some(a => a.finished) && (
-                    <div style={{ ...rowStyle(), marginBottom: 12, fontSize: 15, fontWeight: 700 }}>🏁 Race finished — not live. Times and standings as it ended.</div>
+                    <div style={{ ...rowStyle(), marginBottom: 12, fontSize: 15, fontWeight: 700 }}><LineIcon name="flag" inline />Race finished — not live. Times and standings as it ended.</div>
                   )}
                   {hostLost && (
                     <div role="alert" style={{ ...rowStyle(TM.live), marginBottom: 12 }}>
@@ -17918,13 +17937,13 @@ Start a new race anyway?`)) return;
                                 <span title="This athlete claimed their name in the app" style={{ fontSize: 14, fontWeight: 800, color: TM.run }}>✓ Claimed</span>
                               )}
                               {athletePhones[i] && (Date.now() - (athletePhones[i].seen || 0) < 90000
-                                ? <span title="This athlete's phone is linked to the race" style={{ fontSize: 14, fontWeight: 800, color: TM.run }}>📱 Connected</span>
-                                : <span title="Linked earlier; not heard from in the last minute or so" style={{ fontSize: 14, fontWeight: 700, color: TM.inkMuted }}>📱 Offline</span>)}
+                                ? <span title="This athlete's phone is linked to the race" style={{ fontSize: 14, fontWeight: 800, color: TM.run }}><LineIcon name="phone" inline />Connected</span>
+                                : <span title="Linked earlier; not heard from in the last minute or so" style={{ fontSize: 14, fontWeight: 700, color: TM.inkMuted }}><LineIcon name="phone" inline />Offline</span>)}
                               {athleteWatch[i] && (serverNow() - (athleteWatch[i].t || 0) < 12000
                                 ? <span title="This athlete's watch is sending to the race" style={{ fontSize: 14, fontWeight: 800, color: TM.run, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                                    <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: "#1FA971", animation: "gpsping 1.4s ease-out infinite" }} />⌚ Watch</span>
+                                    <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: "#1FA971", animation: "gpsping 1.4s ease-out infinite" }} /><LineIcon name="watch" inline />Watch</span>
                                 : <span title="Paired earlier; not heard from in the last 12 seconds" style={{ fontSize: 14, fontWeight: 700, color: TM.inkMuted, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                                    <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: "#B8B3A9" }} />⌚ Watch offline</span>)}
+                                    <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: "#B8B3A9" }} /><LineIcon name="watch" inline />Watch offline</span>)}
                               {countersFor(i).length > 0 && (
                                 <span title={`Counting laps: ${countersFor(i).map(c => c.name || "Parent").join(", ")}`} aria-label="Someone is counting this athlete's laps"
                                   style={{ position: "relative", display: "inline-flex", alignItems: "center", width: 22, height: 20 }}>
@@ -18308,7 +18327,7 @@ Start a new race anyway?`)) return;
               {/* ── RESULTS ── */}
               {view === "results" && athletes.some(a => a.finished) && (
                 <button onClick={() => { setEmailKind("results"); setView("email"); }}
-                  style={{ ...btnStyle(TM.ink), width: "100%", marginBottom: 14 }}>✉ Email results to families</button>
+                  style={{ ...btnStyle(TM.ink), width: "100%", marginBottom: 14 }}><LineIcon name="mail" inline />Email results to families</button>
               )}
               {view === "results" && (
                 <div>
@@ -18321,21 +18340,21 @@ Start a new race anyway?`)) return;
                   </div>
                   <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 4 }}>
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#5C5348" }}>Final Results</div>
+                      <div style={{ ...TM_LABEL, marginBottom: 0 }}>Final results</div>
                       <div style={{ fontSize: 14, color: "#5C5348", marginTop: 2 }}>
                         {courses.map(c => `${c.name}: ${courseDists(c)}`).join(" · ")}
                       </div>
                     </div>
                     {anyStarted && (
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <button onClick={exportCSV} style={{ ...btnStyle("#1E7A45", true), padding: "7px 14px", fontSize: 14 }}>
-                          &#11015; Export CSV
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, width: "100%", marginTop: 8 }}>
+                        <button onClick={exportCSV} style={{ ...btnStyle(TM.ink, true), flexDirection: "column", gap: 4, minHeight: 64, padding: "6px 4px", fontSize: 14, lineHeight: 1.15 }}>
+                          <LineIcon name="sheet" size={22} />Spreadsheet
                         </button>
-                        <button onClick={printResults} style={{ ...btnStyle("#1E7A45", true), padding: "7px 14px", fontSize: 14 }}>
-                          &#128196; Print Results
+                        <button onClick={printResults} style={{ ...btnStyle(TM.ink, true), flexDirection: "column", gap: 4, minHeight: 64, padding: "6px 4px", fontSize: 14, lineHeight: 1.15 }}>
+                          <LineIcon name="print" size={22} />Print results
                         </button>
-                        <button onClick={printCertificates} style={{ ...btnStyle("#9A6400", true), padding: "7px 14px", fontSize: 14 }}>
-                          &#127942; Print Certificates
+                        <button onClick={printCertificates} style={{ ...btnStyle(TM.warn, true), flexDirection: "column", gap: 4, minHeight: 64, padding: "6px 4px", fontSize: 14, lineHeight: 1.15 }}>
+                          <LineIcon name="medal" size={22} />Certificates
                         </button>
                       </div>
                     )}
@@ -18347,19 +18366,19 @@ Start a new race anyway?`)) return;
                     </div>
                   ) : (
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#5C5348", marginBottom: 6 }}>Overall</div>
+                      <div style={{ ...TM_LABEL }}>Overall</div>
                       <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
                         <thead>
                           <tr style={{ borderBottom: "2px solid #D9CFBC" }}>
                             <th style={{ ...thStyle("#5C5348"), ...STICKY_COL("#FFFFFF"), textAlign: "left" }}>Athlete · Final</th>
-                            <th style={thStyle("#5C5348")}>Gender</th>
-                            <th style={thStyle("#1E7A45")}>Age Grp</th>
-                            <th style={thStyle("#1E7A45")}>Ag #</th>
+                            <th style={thStyle(TM.ink)}>Gender</th>
+                            <th style={thStyle(TM.ink)}>Age group</th>
+                            <th style={thStyle(TM.ink)}>Group place</th>
                             {courses.length > 1 && <th style={thStyle("#9A6400")}>Course</th>}
                             {SEGMENTS.map((seg, si) => <th key={si} style={thStyle(segColors[si])}>{seg}</th>)}
-                            <th style={thStyle("#1E7A45")}>Chip</th>
-                            <th style={thStyle("#9A6400")}>Gun</th>
+                            <th style={thStyle(TM.ink)}>Chip</th>
+                            <th style={thStyle(TM.ink)}>Gun</th>
                             <th style={{ ...thStyle("#1F5FBF"), borderLeft: "2px solid #D9CFBC" }}>Swim Pace</th>
                             <th style={thStyle("#9A6400")}>Bike</th>
                             <th style={thStyle("#1E7A45")}>Run Pace</th>
@@ -18383,25 +18402,26 @@ Start a new race anyway?`)) return;
                               <tr key={ath.id} style={{ borderBottom: "2px solid #D9CFBC", background: place === 0 && chip !== null ? "#ECE5D6" : "transparent" }}>
                                 {/* Frozen on the left: place, name, bib and final time stay put while the splits scroll under them. */}
                                 <td style={{ padding: "8px 10px 8px 8px", ...STICKY_COL(place === 0 && chip !== null ? "#ECE5D6" : "#FFFFFF") }}>
-                                  <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                                    <span style={{ fontFamily: "var(--tm-font)", fontSize: 18, color: ath.dnf ? TM.live : placeColor, minWidth: 22 }}>{chip !== null ? place + 1 : ath.dnf ? "–" : "–"}</span>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                    {chip !== null ? <span className="tm-bibno" style={{ minWidth: 30, height: 32, fontSize: 19, ...(place === 0 ? { background: TM.clockInk } : {}) }}>{place + 1}</span>
+                                      : <span style={{ minWidth: 30, textAlign: "center", color: ath.dnf ? TM.live : TM.inkMuted, fontWeight: 900 }}>–</span>}
                                     <span style={{ fontWeight: 800, color: "#1A1714", fontSize: 15, lineHeight: 1.2 }}>{ath.name}</span>
                                   </div>
-                                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, paddingLeft: 28, marginTop: 2, whiteSpace: "nowrap" }}>
-                                    <span style={{ fontFamily: "var(--tm-font)", fontSize: 17, fontWeight: 800, color: ath.dnf ? TM.live : "#1E7A45" }}>{ath.dnf ? "DNF" : chip !== null ? formatElapsed(chip) : "--"}</span>
-                                    {ath.raceNumber != null && <span style={{ fontSize: 13, color: "#1F5FBF", fontWeight: 700 }}>#{ath.raceNumber}</span>}
+                                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, paddingLeft: 38, marginTop: 2, whiteSpace: "nowrap" }}>
+                                    <span style={{ fontFamily: "var(--tm-font)", fontSize: 17, fontWeight: 900, color: ath.dnf ? TM.live : TM.ink, fontVariantNumeric: "tabular-nums" }}>{ath.dnf ? "DNF" : chip !== null ? formatElapsed(chip) : "--"}</span>
+                                    {ath.raceNumber != null && <span style={{ fontSize: 13, color: TM.inkMuted, fontWeight: 800 }}>Bib {ath.raceNumber}</span>}
                                   </div>
                                 </td>
-                                <td style={{ padding: "10px 6px", textAlign: "center", color: ath.gender === "Female" ? "#C8102E" : "#1E7A45", fontSize: 14, whiteSpace: "nowrap" }}>{ath.gender}</td>
-                                <td style={{ padding: "10px 6px", textAlign: "center", color: "#1E7A45", fontSize: 14, whiteSpace: "nowrap" }}>{ath.ageGroup}</td>
-                                <td style={{ padding: "10px 6px", textAlign: "center", color: "#1E7A45", fontWeight: 700, whiteSpace: "nowrap" }}>{agp !== null ? agp : "--"}</td>
+                                <td style={{ padding: "10px 6px", textAlign: "center", color: TM.ink, fontSize: 14, whiteSpace: "nowrap" }}>{ath.gender}</td>
+                                <td style={{ padding: "10px 6px", textAlign: "center", color: TM.ink, fontSize: 14, whiteSpace: "nowrap" }}>{ath.ageGroup}</td>
+                                <td style={{ padding: "10px 6px", textAlign: "center", color: TM.ink, fontWeight: 800, whiteSpace: "nowrap" }}>{agp !== null ? agp : "--"}</td>
                                 {courses.length > 1 && <td style={{ padding: "10px 6px", textAlign: "center", color: "#9A6400", fontSize: 14, whiteSpace: "nowrap" }}>{athleteCourse(ath).name}</td>}
                                 {SEGMENTS.map((_, si) => {
                                   const dur = segmentDuration(ath, si);
                                   return <td key={si} style={{ padding: "10px 6px", textAlign: "center", color: segColors[si], fontWeight: 600, whiteSpace: "nowrap" }}>{dur !== null ? formatElapsed(dur) : "--"}</td>;
                                 })}
-                                <td style={{ padding: "10px 8px", textAlign: "center", fontWeight: 800, color: ath.dnf ? TM.live : "#1E7A45", whiteSpace: "nowrap" }}>{ath.dnf ? "DNF" : chip !== null ? formatElapsed(chip) : "--"}</td>
-                                <td style={{ padding: "10px 8px", textAlign: "center", fontWeight: 700, color: "#9A6400", whiteSpace: "nowrap" }}>{gt !== null ? formatElapsed(gt) : "--"}</td>
+                                <td style={{ padding: "10px 8px", textAlign: "center", fontWeight: 900, color: ath.dnf ? TM.live : TM.ink, whiteSpace: "nowrap" }}>{ath.dnf ? "DNF" : chip !== null ? formatElapsed(chip) : "--"}</td>
+                                <td style={{ padding: "10px 8px", textAlign: "center", fontWeight: 700, color: TM.inkMuted, whiteSpace: "nowrap" }}>{gt !== null ? formatElapsed(gt) : "--"}</td>
                                 <td style={{ padding: "10px 8px", textAlign: "center", color: "#1F5FBF", whiteSpace: "nowrap", borderLeft: "2px solid #D9CFBC" }}>{sp ?? "--"}</td>
                                 <td style={{ padding: "10px 8px", textAlign: "center", color: "#9A6400", whiteSpace: "nowrap" }}>{bp ?? "--"}</td>
                                 <td style={{ padding: "10px 8px", textAlign: "center", color: "#1E7A45", whiteSpace: "nowrap" }}>{rp ?? "--"}</td>
@@ -18409,9 +18429,9 @@ Start a new race anyway?`)) return;
                                   {(chip !== null || ath.dnf) && (
                                     <span style={{ display: "inline-flex", gap: 4 }}>
                                       <button onClick={() => openCertShare(hostCertRace(), ath, "share")} aria-label={`Share ${ath.name}’s certificate`} title="Share certificate"
-                                        style={{ ...btnStyle(TM.ink, true), minHeight: 34, padding: "0 8px", fontSize: 13 }}>📤 Share</button>
+                                        style={{ ...btnStyle(TM.ink, true), minHeight: 34, padding: "0 8px", fontSize: 13 }}><LineIcon name="share" inline />Share</button>
                                       <button onClick={() => openCertShare(hostCertRace(), ath, "save")} aria-label={`Save ${ath.name}’s certificate`} title="Save certificate"
-                                        style={{ ...btnStyle(TM.ink, true), minHeight: 34, padding: "0 8px", fontSize: 13 }}>⬇ Save</button>
+                                        style={{ ...btnStyle(TM.ink, true), minHeight: 34, padding: "0 8px", fontSize: 13 }}><LineIcon name="save" inline />Save</button>
                                     </span>
                                   )}
                                 </td>
@@ -18424,10 +18444,10 @@ Start a new race anyway?`)) return;
 
                       {ageGroupSections.length > 0 && (
                         <div style={{ marginTop: 24 }}>
-                          <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#5C5348", marginBottom: 12 }}>Age Group Breakdown</div>
+                          <div style={{ ...TM_LABEL, marginBottom: 12 }}>By age group</div>
                           {ageGroupSections.map(([label, group]) => (
                             <div key={label} style={{ marginBottom: 20 }}>
-                              <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#1E7A45", marginBottom: 6, borderLeft: "3px solid #1E7A45", paddingLeft: 8 }}>{label}</div>
+                              <div style={{ display: "inline-block", fontSize: 14, fontWeight: 900, letterSpacing: 1, textTransform: "uppercase", color: "#FFFFFF", background: TM.ink, borderRadius: 4, padding: "4px 10px", marginBottom: 6 }}>{label}</div>
                               <div style={{ overflowX: "auto" }}>
                               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
                                 <thead>
@@ -18445,10 +18465,10 @@ Start a new race anyway?`)) return;
                                       <tr key={ath.id} style={{ borderBottom: "2px solid #D9CFBC" }}>
                                         <td style={{ padding: "8px 10px 8px 8px", ...STICKY_COL("#FFFFFF") }}>
                                           <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                                            <span style={{ fontFamily: "var(--tm-font)", fontSize: 17, color: agPlaceColor, minWidth: 22 }}>{agPlace + 1}</span>
+                                            <span className="tm-bibno" style={{ minWidth: 30, height: 32, fontSize: 19, ...(agPlace === 0 && chip !== null ? { background: TM.clockInk } : {}) }}>{agPlace + 1}</span>
                                             <span style={{ fontWeight: 800, color: "#1A1714", fontSize: 15, lineHeight: 1.2 }}>{ath.name}</span>
                                           </div>
-                                          <div style={{ paddingLeft: 28, marginTop: 2, fontFamily: "var(--tm-font)", fontSize: 16, fontWeight: 800, color: "#1E7A45", whiteSpace: "nowrap" }}>{chip !== null ? formatElapsed(chip) : "--"}</div>
+                                          <div style={{ paddingLeft: 38, marginTop: 2, fontFamily: "var(--tm-font)", fontSize: 16, fontWeight: 900, color: TM.ink, whiteSpace: "nowrap" }}>{chip !== null ? formatElapsed(chip) : "--"}</div>
                                         </td>
                                         {SEGMENTS.map((_, si) => {
                                           const dur = segmentDuration(ath, si);
@@ -18478,13 +18498,13 @@ Start a new race anyway?`)) return;
               {/* Header */}
               <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderBottom: "2px solid #D9CFBC", flexShrink: 0 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontFamily: "var(--tm-font)", fontSize: 22, color: "#1F5FBF", letterSpacing: 1 }}>📷 {photoAlbum.raceName}</div>
+                  <div style={{ fontFamily: "var(--tm-font)", fontSize: 22, color: "#1F5FBF", letterSpacing: 1 }}><LineIcon name="camera" inline />{photoAlbum.raceName}</div>
                   <div style={{ fontSize: 14, color: "#5C5348" }}>
                     {photoAlbum.loading ? "Loading photos…" : `${photoAlbum.files.length} photo${photoAlbum.files.length !== 1 ? "s" : ""}`}
                   </div>
                 </div>
                 <button onClick={() => openPhotoAlbum(photoAlbum.raceId, photoAlbum.raceName, photoAlbum.shareCode)} style={{ ...btnStyle("#5C5348", true), padding: "6px 14px", fontSize: 14, flexShrink: 0 }}>Change Folder</button>
-                <button onClick={closePhotoAlbum} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 28, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>&times;</button>
+                <button onClick={closePhotoAlbum} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>Close</button>
               </div>
 
               {/* Grid */}
@@ -18546,8 +18566,8 @@ Start a new race anyway?`)) return;
                 return (
                   <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.96)", zIndex: 3100, display: "flex", alignItems: "center", justifyContent: "center" }}
                     onClick={() => setPhotoAlbum(p => ({ ...p, lightboxIdx: null }))}>
-                    <div style={{ position: "absolute", top: 14, right: 16, color: "#5C5348", fontSize: 30, cursor: "pointer", lineHeight: 1, padding: 4 }}
-                      onClick={e => { e.stopPropagation(); setPhotoAlbum(p => ({ ...p, lightboxIdx: null })); }}>&times;</div>
+                    <div style={{ position: "absolute", top: 14, right: 16, color: TM.ink, background: "#FFFDF8", border: "2px solid #1A1714", borderRadius: 6, fontSize: 16, fontWeight: 800, cursor: "pointer", lineHeight: 1, padding: "10px 14px" }}
+                      onClick={e => { e.stopPropagation(); setPhotoAlbum(p => ({ ...p, lightboxIdx: null })); }}>Close</div>
                     <div style={{ position: "absolute", top: 16, left: 16, fontSize: 14, color: "#5C5348" }}>{photoAlbum.lightboxIdx + 1} / {photoAlbum.files.length}</div>
                     {photoAlbum.lightboxIdx > 0 && (
                       <button onClick={e => { e.stopPropagation(); setPhotoAlbum(p => ({ ...p, lightboxIdx: p.lightboxIdx - 1 })); }}
@@ -18577,7 +18597,7 @@ Start a new race anyway?`)) return;
                     {viewPhotoAlbum.loading ? "Loading…" : viewPhotoAlbum.error ? "Not found" : viewPhotoAlbum.driveLink ? `Code: ${viewPhotoAlbum.code}` : `${viewPhotoAlbum.photos.length} photo${viewPhotoAlbum.photos.length !== 1 ? "s" : ""} · Code: ${viewPhotoAlbum.code}`}
                   </div>
                 </div>
-                <button onClick={() => setViewPhotoAlbum(null)} style={{ background: "none", border: "none", color: "#5C5348", fontSize: 28, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>&times;</button>
+                <button onClick={() => setViewPhotoAlbum(null)} style={{ background: "none", border: "2px solid #D9CFBC", borderRadius: 6, minHeight: 38, padding: "0 10px", color: "#5C5348", fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>Close</button>
               </div>
 
               {/* Grid */}
@@ -18592,7 +18612,7 @@ Start a new race anyway?`)) return;
                   </div>
                 ) : viewPhotoAlbum.driveLink ? (
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, padding: "40px 16px", textAlign: "center" }}>
-                    <div style={{ fontSize: 44 }}>📷</div>
+                    <div style={{ display: "flex", justifyContent: "center" }}><LineIcon name="camera" size={44} /></div>
                     <div style={{ fontSize: 17, fontWeight: 800 }}>The photos are in Google Drive</div>
                     <a href={viewPhotoAlbum.driveLink} target="_blank" rel="noopener noreferrer"
                       style={{ ...btnStyle(TM.ink), display: "inline-flex", alignItems: "center", textDecoration: "none", padding: "0 22px" }}>Open the photos →</a>
@@ -18605,7 +18625,7 @@ Start a new race anyway?`)) return;
                   const shown = va.tag ? va.photos.filter(f => va.tag === "__none" ? !f.by : tagOf(f) === va.tag) : va.photos;
                   const addBox = canAdd && (
                     <div style={{ ...rowStyle(TM.swim), marginBottom: 10 }}>
-                      <div style={{ fontSize: 16, fontWeight: 900 }}>📷 Add your photos</div>
+                      <div style={{ fontSize: 16, fontWeight: 900 }}><LineIcon name="camera" inline />Add your photos</div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
                         <label style={{ fontSize: 14, fontWeight: 700 }}>Who's in them?
                           <input list="ph-names" value={va.tagNew || ""} onChange={e => setViewPhotoAlbum(p => ({ ...p, tagNew: e.target.value }))} placeholder="Athlete's name (optional)"
@@ -18665,8 +18685,8 @@ Start a new race anyway?`)) return;
                 return (
                   <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.96)", zIndex: 3100, display: "flex", alignItems: "center", justifyContent: "center" }}
                     onClick={() => setViewPhotoAlbum(p => ({ ...p, lightboxIdx: null }))}>
-                    <div style={{ position: "absolute", top: 14, right: 16, color: "#5C5348", fontSize: 30, cursor: "pointer", lineHeight: 1, padding: 4 }}
-                      onClick={e => { e.stopPropagation(); setViewPhotoAlbum(p => ({ ...p, lightboxIdx: null })); }}>&times;</div>
+                    <div style={{ position: "absolute", top: 14, right: 16, color: TM.ink, background: "#FFFDF8", border: "2px solid #1A1714", borderRadius: 6, fontSize: 16, fontWeight: 800, cursor: "pointer", lineHeight: 1, padding: "10px 14px" }}
+                      onClick={e => { e.stopPropagation(); setViewPhotoAlbum(p => ({ ...p, lightboxIdx: null })); }}>Close</div>
                     <div style={{ position: "absolute", top: 16, left: 16, fontSize: 14, color: "#5C5348" }}>{viewPhotoAlbum.lightboxIdx + 1} / {viewPhotoAlbum.photos.length}</div>
                     {viewPhotoAlbum.lightboxIdx > 0 && (
                       <button onClick={e => { e.stopPropagation(); setViewPhotoAlbum(p => ({ ...p, lightboxIdx: p.lightboxIdx - 1 })); }}
@@ -18826,18 +18846,18 @@ Start a new race anyway?`)) return;
                           </div>
                           <div style={{ ...S.row, flexWrap:"wrap", gap:6, marginTop:10 }}>
                             <button onClick={() => { setBikeDraft({ ...newBikeFeed(), ...f }); setBikeSetupStep(0); setBikeView("setup"); }}
-                              style={{ ...btnStyle("#1E7A45", true), padding:"6px 12px", fontSize:14 }}>⚙️ Edit</button>
+                              style={{ ...btnStyle("#1E7A45", true), padding:"6px 12px", fontSize:14 }}><LineIcon name="pen" inline />Edit</button>
                             {f.finishedAt
                               ? <button onClick={() => { setBikeWatchCode(f.code); setBikeView("feed"); }}
-                                  style={{ ...btnStyle("#1E7A45"), padding:"6px 12px", fontSize:14 }}>📊 Results</button>
+                                  style={{ ...btnStyle("#1E7A45"), padding:"6px 12px", fontSize:14 }}><LineIcon name="chart" inline />Results</button>
                               : <button onClick={() => { setBikeRideCode(f.code); setBikeView("ride"); }}
-                                  style={{ ...btnStyle("#1E7A45", true), padding:"6px 12px", fontSize:14 }}>📡 {f.sport === "run" ? "Run" : "Ride"}</button>}
+                                  style={{ ...btnStyle("#1E7A45", true), padding:"6px 12px", fontSize:14 }}><LineIcon name="sensor" inline />{f.sport === "run" ? "Run" : "Ride"}</button>}
                             <button onClick={() => { setBikeWatchCode(f.code); setBikeView("feed"); }}
                               style={{ ...btnStyle("#9A6400", true), padding:"6px 12px", fontSize:14 }}>👀 Follow</button>
                             <button onClick={() => {
                               navigator.clipboard?.writeText(shareLink(f.code));
                               alert("Follow link copied:\n" + shareLink(f.code));
-                            }} style={{ ...btnStyle("#1F5FBF", true), padding:"6px 12px", fontSize:14 }}>🔗 Copy link</button>
+                            }} style={{ ...btnStyle("#1F5FBF", true), padding:"6px 12px", fontSize:14 }}><LineIcon name="link" inline />Copy link</button>
                             <button onClick={() => {
                               if (!confirm(`Delete the "${f.eventName || f.code}" event? Viewers with the link will no longer see it. The rider's profile is kept.`)) return;
                               persistBikeFeeds(bikeFeedList.filter(x => x.code !== f.code));
@@ -18912,7 +18932,7 @@ Start a new race anyway?`)) return;
                           <div key={r.id} style={{ ...S.card, ...S.row, gap:12 }}>
                             {r.photoUrl
                               ? <img src={r.photoUrl} alt="" style={{ width:48, height:48, borderRadius:"50%", objectFit:"cover", border:"2px solid #9A6400", flexShrink:0 }} />
-                              : <div style={{ width:48, height:48, borderRadius:"50%", background:"#FFFDF8", border:"2px solid #D9CFBC", display:"flex", alignItems:"center", justifyContent:"center", fontSize:22, flexShrink:0 }}>🚴</div>}
+                              : <div style={{ width:48, height:48, borderRadius:"50%", background:"#FFFDF8", border:"2px solid #D9CFBC", display:"flex", alignItems:"center", justifyContent:"center", fontSize:22, flexShrink:0 }}><LineIcon name="bike" size={24} /></div>}
                             <div style={{ flex:1, minWidth:0 }}>
                               <div style={{ fontSize:15, fontWeight:700, color:"#1A1714" }}>{r.name || "Unnamed"}</div>
                               <div style={{ fontSize:14, color:"#5C5348" }}>
@@ -19261,7 +19281,7 @@ Start a new race anyway?`)) return;
                                 const c = [...d.checkpoints]; c[i] = { ...c[i], name: e.target.value }; return { ...d, checkpoints: c };
                               })} placeholder={`Checkpoint ${i+1} name`} style={{ ...S.input, flex:1 }} />
                               <button onClick={() => setBikeDraft(d => ({ ...d, checkpoints: d.checkpoints.filter((_, j) => j !== i) }))}
-                                style={{ ...btnStyle("#C8102E", true), padding:"6px 10px", fontSize:14 }}>✕</button>
+                                style={{ ...btnStyle("#C8102E", true), padding:"6px 10px", fontSize:14 }}>Remove</button>
                             </div>
                             <div style={{ ...S.row, gap:6, marginTop:6 }}>
                               <input value={cp.lat ?? ""} onChange={e => setBikeDraft(d => {
@@ -19276,7 +19296,7 @@ Start a new race anyway?`)) return;
                                   c[i] = { ...c[i], lat:+p.coords.latitude.toFixed(6), lng:+p.coords.longitude.toFixed(6) };
                                   return { ...d, checkpoints: c };
                                 }), e => alert("Could not get location: " + e.message), { enableHighAccuracy:true });
-                              }} style={{ ...btnStyle("#1E7A45", true), padding:"6px 10px", fontSize:14, whiteSpace:"nowrap" }}>📍</button>
+                              }} style={{ ...btnStyle("#1E7A45", true), padding:"6px 10px", fontSize:14, whiteSpace:"nowrap" }}><LineIcon name="pin" inline />Here</button>
                             </div>
                             <input value={cp.note || ""} onChange={e => setBikeDraft(d => {
                               const c = [...d.checkpoints]; c[i] = { ...c[i], note: e.target.value }; return { ...d, checkpoints: c };
@@ -19435,7 +19455,7 @@ Start a new race anyway?`)) return;
                           {!bikeWatchPair && (
                             <button onClick={() => { const c = (bikeRideCode || "").trim().toUpperCase(); pairBikeWatch(bikeFeedList.find(f => f.code === c) || (c ? { code: c } : null)); }}
                               disabled={!(bikeRideCode || "").trim()}
-                              style={{ ...btnStyle("#1F5FBF", true), flex:"1 1 160px" }}>⌚ Connect Garmin watch</button>
+                              style={{ ...btnStyle("#1F5FBF", true), flex:"1 1 160px" }}><LineIcon name="watch" inline />Connect Garmin watch</button>
                           )}
                         </div>
                         {!btSupported && (
@@ -19594,8 +19614,8 @@ Start a new race anyway?`)) return;
                             <button onClick={() => { const w = window.open("about:blank", "_blank"); downloadRideTcx(bikeDone.code, bikeDoneOpts.name || bikeDone.name, { download: true }).then(ok => { if (w) { if (ok) w.location.href = "https://app.trainingpeaks.com/"; else w.close(); } }); }}
                               style={{ ...btnStyle("#1F5FBF"), padding: "0 14px" }}>📈 Send to TrainingPeaks</button>
                             <button onClick={() => { const w = window.open("about:blank", "_blank"); downloadRideTcx(bikeDone.code, bikeDoneOpts.name || bikeDone.name, { download: true }).then(ok => { if (w) { if (ok) w.location.href = "https://connect.garmin.com/modern/import-data"; else w.close(); } }); }}
-                              style={{ ...btnStyle("#1F5FBF", true), padding: "0 14px" }}>⌚ Send to Garmin Connect</button>
-                            <button onClick={() => downloadRideTcx(bikeDone.code, bikeDoneOpts.name || bikeDone.name)} style={{ ...btnStyle("#1F5FBF", true), padding: "0 14px" }}>⬇ Activity file (.tcx)</button>
+                              style={{ ...btnStyle("#1F5FBF", true), padding: "0 14px" }}><LineIcon name="watch" inline />Send to Garmin Connect</button>
+                            <button onClick={() => downloadRideTcx(bikeDone.code, bikeDoneOpts.name || bikeDone.name)} style={{ ...btnStyle("#1F5FBF", true), padding: "0 14px" }}><LineIcon name="save" inline />Activity file (.tcx)</button>
                           </div>
                           <div style={{ fontSize: 14, color: "#5C5348", marginTop: 10, lineHeight: 1.5 }}>
                             <b>Send to TrainingPeaks</b> saves the {RW.ride} as a .tcx file{bikeDone.laps ? ` with one lap per workout step (${bikeDone.laps.length} laps)` : ""} and opens TrainingPeaks — click the day on your calendar, then <b>Upload</b>, and pick the file. TrainingPeaks matches it to your coach's planned workout. <b>Send to Garmin Connect</b> does the same with Garmin's Import Data page. Used the Timeathon watch app? It saved this {RW.ride} as a Garmin activity already.
@@ -19692,7 +19712,7 @@ Start a new race anyway?`)) return;
                         return (
                           <div style={{ ...S.card, borderColor: live ? "#1E7A45" : "#D9CFBC", marginBottom: 12 }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                              <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, color: "#1F5FBF" }}>⌚ GARMIN WATCH <span style={{ color: "#5C5348", fontWeight: 400, letterSpacing: 0 }}>· optional</span></div>
+                              <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, color: "#1F5FBF" }}><LineIcon name="watch" inline />GARMIN WATCH <span style={{ color: "#5C5348", fontWeight: 400, letterSpacing: 0 }}>· optional</span></div>
                               {bikeWatchPair && (live
                                 ? <span style={{ fontSize: 14, fontWeight: 700, color: "#1E7A45" }}>● Watch sending</span>
                                 : <span style={{ fontSize: 14, color: "#5C5348" }}>Waiting for watch…</span>)}
@@ -19728,7 +19748,7 @@ Start a new race anyway?`)) return;
                             <div style={{ ...S.card, textAlign: "center" }}>
                               <div style={{ fontWeight: 800, fontSize: 16 }}>This {RW.ride} is finished.</div>
                               <div style={{ fontSize: 14, color: "#5C5348", margin: "4px 0 10px" }}>Its map and stats are saved. Start a new one from Bike / Run → Ride now.</div>
-                              <button onClick={() => { setBikeWatchCode(feed.code); setBikeView("feed"); }} style={{ ...btnStyle("#1E7A45"), padding: "0 18px" }}>📊 See the results</button>
+                              <button onClick={() => { setBikeWatchCode(feed.code); setBikeView("feed"); }} style={{ ...btnStyle("#1E7A45"), padding: "0 18px" }}><LineIcon name="chart" inline />See the results</button>
                             </div>
                           );
                           if (!bikeRiding) return (
@@ -20127,7 +20147,7 @@ Start a new race anyway?`)) return;
                               const link = shareLink(code);
                               if (navigator.share) navigator.share({ title:`Follow ${bikeWatchMeta?.riderName || "the ride"}`, url: link }).catch(()=>{});
                               else { navigator.clipboard?.writeText(link); alert("Follow link copied:\n" + link); }
-                            }} style={btnStyle("#9A6400", true)}>🔗 Share this feed</button>
+                            }} style={btnStyle("#9A6400", true)}><LineIcon name="link" inline />Share this feed</button>
                             <button onClick={() => {
                               try { localStorage.removeItem("bike-watch-code"); } catch(_) {}
                               try { localStorage.removeItem("bike-watch-codes"); } catch(_) {}
