@@ -1,16 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 180" width="620" height="180">
-  <rect width="620" height="180" fill="#FFFFFF"/>
-  <!-- Mark: swim, bike and run lines converging on the finish post -->
-  <g transform="translate(56,90)">
-    <path d="M-28 -34 L6 0" fill="none" stroke="#0B3FCC" stroke-width="9" stroke-linecap="round"/>
-    <path d="M-28 0 L6 0" fill="none" stroke="#B44A00" stroke-width="9" stroke-linecap="round"/>
-    <path d="M-28 34 L6 0" fill="none" stroke="#04613F" stroke-width="9" stroke-linecap="round"/>
-    <path d="M6 0 L40 0" fill="none" stroke="#0B0D10" stroke-width="11" stroke-linecap="round"/>
-    <circle cx="6" cy="0" r="7.5" fill="#FFFFFF" stroke="#0B0D10" stroke-width="5"/>
-  </g>
-  <text x="128" y="112" font-family="Archivo,'Arial Black',Arial,sans-serif" font-size="66" font-weight="900" letter-spacing="-2" fill="#0B0D10">TIMEATHON</text>
-  <rect x="130" y="124" width="142" height="8" fill="#0B3FCC"/>
-  <rect x="272" y="124" width="142" height="8" fill="#B44A00"/>
-  <rect x="414" y="124" width="142" height="8" fill="#04613F"/>
-  <text x="131" y="158" font-family="Archivo,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="1.5" fill="#3D434B">TRIATHLON · SWIM MEET · BIKE RIDE</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 180" width="620" height="180"><rect width="620" height="180" fill="#FFFFFF"/>
+<g transform="translate(14,22) scale(1.15)"><rect x="51" y="3" width="18" height="10" rx="2.5" fill="#0B1F33"/><path d="M60 13v7" stroke="#0B1F33" stroke-width="6"/><path d="M65.6 24.4A40 40 0 0 1 97.1 79.0" stroke="#00A3B4" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M91.5 88.6A40 40 0 0 1 28.5 88.6" stroke="#FF5A4E" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M22.9 79.0A40 40 0 0 1 54.4 24.4" stroke="#F2A900" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M60 64L78 46" stroke="#0B1F33" stroke-width="8" stroke-linecap="round"/><circle cx="60" cy="64" r="7.5" fill="#0B1F33"/></g>
+<text x="168" y="108" font-family="Archivo,'Arial Black',Arial,sans-serif" font-size="70" font-weight="900" letter-spacing="1" fill="#0B1F33">TIMEATHON</text>
+<rect x="170" y="122" width="138" height="8" fill="#00A3B4"/><rect x="308" y="122" width="138" height="8" fill="#FF5A4E"/><rect x="446" y="122" width="138" height="8" fill="#F2A900"/>
+<text x="171" y="156" font-family="Archivo,Arial,sans-serif" font-size="17" font-weight="800" letter-spacing="1.5" fill="#4F5F6E">TRIATHLON Â· SWIM MEET Â· BIKE RIDE</text></svg>
