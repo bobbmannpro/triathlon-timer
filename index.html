@@ -34,6 +34,49 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Keep the browser's install offer (Android Chrome, desktop Chrome/Edge) until the Install bar asks for it.
+      // 2026-12-16 Store apps. ?app=ios (iPhone app) or ?app=android (Play app) marks this tab as the store app, so
+      // web-only parts (install bar, Subscribe, prices, promo codes; Google sign-in on iPhone) stay hidden there.
+      // sessionStorage keeps it to this app tab only. In the iPhone app, vibration and keep-screen-on go to the phone.
+      (function () {
+        var a = null;
+        try { a = new URLSearchParams(location.search).get("app"); } catch (_) {}
+        if (a !== "ios" && a !== "android") a = null;
+        try { if (a) sessionStorage.setItem("tm-app", a); else a = sessionStorage.getItem("tm-app"); } catch (_) {}
+        if (!a && /^android-app:\/\/com\.bobbmann\.timeathon/.test(document.referrer || "")) a = "android";
+        var nat = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tmNative;
+        if (nat) a = "ios";
+        window.TM_APP = a || "";
+        if (a) document.documentElement.setAttribute("data-app", a);
+        if (!nat) return;
+        var post = function (m) { try { nat.postMessage(m); } catch (_) {} };
+        // iPhones have no web vibration: send each buzz to the phone's haptics instead.
+        navigator.vibrate = function (pat) {
+          var arr = Array.isArray(pat) ? pat : [pat];
+          var on = arr.filter(function (v, i) { return i % 2 === 0; });
+          var longest = Math.max.apply(null, on.concat([0]));
+          if (!longest) return true;
+          post({ k: "tap", s: on.length > 1 ? "success" : longest >= 150 ? "heavy" : longest >= 60 ? "medium" : "light" });
+          return true;
+        };
+        // Keep the screen on through the phone, so it holds even where the web version can't.
+        var held = 0;
+        var lock = { request: function () {
+          held++; post({ k: "awake", on: true });
+          var done = false, ls = [];
+          var s = { type: "screen", released: false, onrelease: null,
+            addEventListener: function (t, f) { if (t === "release") ls.push(f); },
+            removeEventListener: function (t, f) { ls = ls.filter(function (x) { return x !== f; }); },
+            release: function () {
+              if (done) return Promise.resolve(); done = true; s.released = true;
+              held = Math.max(0, held - 1); if (!held) post({ k: "awake", on: false });
+              ls.forEach(function (f) { try { f({ type: "release" }); } catch (_) {} });
+              if (s.onrelease) try { s.onrelease({ type: "release" }); } catch (_) {}
+              return Promise.resolve();
+            } };
+          return Promise.resolve(s);
+        } };
+        try { Object.defineProperty(navigator, "wakeLock", { value: lock, configurable: true }); } catch (_) {}
+      })();
       window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__tmInstallEvt = e; window.dispatchEvent(new Event("tm-install-ready")); });
       window.addEventListener("appinstalled", function () { window.__tmInstallEvt = null; try { localStorage.setItem("tm-installed", "1"); } catch (_) {} window.dispatchEvent(new Event("tm-install-ready")); });
     </script>
@@ -5317,7 +5360,7 @@
         const [steps, setSteps] = React.useState(false);
         React.useEffect(() => { const f = () => { setEvt(window.__tmInstallEvt || null); try { if (localStorage.getItem("tm-installed")) setHidden(true); } catch (_) {} };
           window.addEventListener("tm-install-ready", f); return () => window.removeEventListener("tm-install-ready", f); }, []);
-        if (standalone || hidden) return null;
+        if (standalone || hidden || window.TM_APP) return null;   // already in the store app
         if (!evt && !ios && !android) return null;   // a computer with no install offer: nothing to show
         const later = () => { try { localStorage.setItem("tm-install-later", String(Date.now() + 14 * 86400000)); } catch (_) {} setHidden(true); };
         const install = async () => {
@@ -13466,11 +13509,11 @@ Start a new race anyway?`)) return;
                   ))}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 18 }}>
-                  <button type="button" disabled={authWorking} onClick={() => authSocial("google")}
+                  {window.TM_APP !== "ios" && <button type="button" disabled={authWorking} onClick={() => authSocial("google")}
                     style={{ minHeight: 50, borderRadius: 6, border: `2px solid ${TM.line}`, background: "#FFFFFF", color: "#1F1F1F", fontSize: 17, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
                     <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
                     Continue with Google
-                  </button>
+                  </button>}
                   {APPLE_SIGNIN && <button type="button" disabled={authWorking} onClick={() => authSocial("apple")}
                     style={{ minHeight: 50, borderRadius: 6, border: "2px solid #000000", background: "#000000", color: "#FFFFFF", fontSize: 17, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
                     <svg width="18" height="20" viewBox="0 0 814 1000" aria-hidden="true"><path fill="#FFFFFF" d="M788 341c-6 4-108 62-108 190 0 149 131 201 135 203-1 3-21 72-69 142-43 62-88 123-155 123s-85-39-162-39c-76 0-103 40-165 40s-105-57-155-127C51 791 4 662 4 540c0-196 127-300 253-300 66 0 122 44 164 44 40 0 102-46 178-46 29 0 133 3 201 103zM554 158c31-37 53-88 53-139 0-7-1-14-2-20-50 2-110 34-146 76-28 32-55 83-55 135 0 8 1 16 2 18 3 1 9 2 14 2 45 0 102-30 134-72z"/></svg>
@@ -13550,6 +13593,11 @@ Start a new race anyway?`)) return;
                 <div style={{ fontSize: 17, lineHeight: 1.5 }}>
                   Live timing from phones, lap counting by parents, live standings, certificates, results emails and photo albums — for triathlons, timed tris, challenges and bike rides.
                 </div>
+                {window.TM_APP ? (
+                  <div style={{ ...rowStyle(TM.swim), marginTop: 18, fontSize: 17, fontWeight: 700, lineHeight: 1.45 }}>
+                    Hosting isn't set up in this app yet. Racing, lap counting and watching are always free here.
+                  </div>
+                ) : (<>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 18 }}>
                   {HOST_PLANS.map((pl, pi) => (
                     <div key={pl.key} style={{ ...rowStyle(pi === 0 ? TM.swim : TM.ink), flex: "1 1 220px", display: "flex", flexDirection: "column" }}>
@@ -13577,6 +13625,7 @@ Start a new race anyway?`)) return;
                     <div role="alert" style={{ marginTop: 10, fontSize: 16, fontWeight: 700, color: promoMsg.ok ? TM.run : TM.live }}>{promoMsg.text}</div>
                   )}
                 </div>
+                </>)}
                 <div style={{ ...TM_CAPTION, marginTop: 26 }}>Signed in as {currentUser.email}. Here to race or watch? <button onClick={() => { setChosenRole(null); setRolePickerOpen(true); }} style={{ background: "none", border: "none", color: TM.swim, fontWeight: 800, textDecoration: "underline", cursor: "pointer", fontSize: 15, padding: 0 }}>Pick Athlete or Spectator</button>.</div>
               </div>
             </div>
@@ -16327,8 +16376,8 @@ Start a new race anyway?`)) return;
                     <div style={{ ...rowStyle(TM.swim), marginTop: 20, fontSize: 15 }}>
                       <strong>Hosting subscription</strong>{hostAccess.stripe[BILLING_APP].plan === "year" ? " · yearly" : hostAccess.stripe[BILLING_APP].plan === "month" ? " · monthly" : ""}
                       {" — "}{hostAccess.stripe[BILLING_APP].cancels ? "ends" : "renews"} around {new Date(hostAccess.stripe[BILLING_APP].until - 3 * 86400000).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.
-                      <button onClick={manageBilling} disabled={!!billBusy} style={{ ...btnStyle(TM.ink, true), display: "block", marginTop: 10, minHeight: 44 }}>
-                        {billBusy === "portal" ? "Opening…" : "Manage subscription — card, receipts, cancel"}</button>
+                      {!window.TM_APP && <button onClick={manageBilling} disabled={!!billBusy} style={{ ...btnStyle(TM.ink, true), display: "block", marginTop: 10, minHeight: 44 }}>
+                        {billBusy === "portal" ? "Opening…" : "Manage subscription — card, receipts, cancel"}</button>}
                       {billErr && <div role="alert" style={{ fontWeight: 700, color: TM.live, marginTop: 8 }}>{billErr}</div>}
                     </div>
                   ) : hostAccess && hostAccess.until ? (
