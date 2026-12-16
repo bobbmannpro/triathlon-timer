@@ -1,0 +1,13 @@
+{
+  "name": "timeathon-store-billing",
+  "private": true,
+  "description": "2026-12-16 In-app subscriptions (Google Play and App Store) for Swim Meet Studio and Timeathon. Checks each purchase with the store and switches hosting on in hostAccess/{uid}.store.{app}.",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "@apple/app-store-server-library": "^3.1.0",
+    "@googleapis/androidpublisher": "^42.5.0",
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1"
+  }
+}

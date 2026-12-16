@@ -1,0 +1,5 @@
+{
+  "functions": [
+    { "source": ".", "codebase": "store-billing", "ignore": ["node_modules", ".git", "*.md", "test"] }
+  ]
+}
