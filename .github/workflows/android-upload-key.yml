@@ -1,0 +1,36 @@
+# 2026-12-16 Run once: makes the Timeathon upload key for Google Play, locked with the password in the repo secret
+# ANDROID_KEYSTORE_PASSWORD (you type that secret into GitHub; nobody else sees it).
+# It refuses to run if ANDROID_KEYSTORE_BASE64 already exists, so a second key can't replace the first by accident.
+# This repo is public, so the password must be 20 characters or more, and the result should be downloaded and then
+# deleted straight away (it is removed after 1 day anyway). See android/README.md.
+name: Android upload key (run once)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Make the key
+        env:
+          KEY_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          HAVE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          set -e
+          if [ "$HAVE" = "true" ]; then echo "::error::ANDROID_KEYSTORE_BASE64 already exists. Keep using that key."; exit 1; fi
+          if [ ${#KEY_PW} -lt 20 ]; then echo "::error::Add the secret ANDROID_KEYSTORE_PASSWORD first (20 characters or more)."; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/key"; cd "$RUNNER_TEMP/key"
+          keytool -genkeypair -keystore timeathon-upload.jks -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass:env KEY_PW -keypass:env KEY_PW -dname "CN=Timeathon, O=Bobbmann Productions, C=US"
+          base64 -w0 timeathon-upload.jks > ANDROID_KEYSTORE_BASE64.txt
+          FP=$(keytool -list -v -keystore timeathon-upload.jks -storepass:env KEY_PW -alias upload | grep 'SHA256:' | sed 's/.*SHA256: //')
+          echo "$FP" > upload-key-sha256.txt
+          echo "### Upload key made" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download **timeathon-upload-key** below, then delete it from this run. SHA-256: \`$FP\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: timeathon-upload-key
+          path: ${{ runner.temp }}/key/
+          retention-days: 1

@@ -1,0 +1,99 @@
+# 2026-12-16 Timeathon Android app (Trusted Web Activity in android/): builds the Play Store bundle (.aab) and a phone
+# install file (.apk). Signed with the upload key from the repo secrets ANDROID_KEYSTORE_BASE64 and
+# ANDROID_KEYSTORE_PASSWORD (alias "upload"). Without those secrets it still builds, unsigned, as a check that the
+# project compiles. Results are also written on the commit as a check run named "timeathon-android: build".
+# See android/README.md for the store steps.
+name: Android app (Play Store build)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', '.github/workflows/android-build.yml']
+permissions:
+  contents: read
+  checks: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build bundle and APK
+        working-directory: android
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease assembleRelease 2>&1 | tail -40 | tee "$RUNNER_TEMP/report/gradle-tail.txt"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | grep -E "^package:|uses-permission:|targetSdkVersion|sdkVersion|application-label:" > "$RUNNER_TEMP/report/badging.txt"
+          { echo "### What the Android app asks for"; echo '```'; cat "$RUNNER_TEMP/report/badging.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign with the upload key
+        if: env.HAS_KEY == 'true'
+        working-directory: android
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          KS="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KEY_B64" | base64 -d > "$KS"
+          VER=$(grep -m1 'versionName' app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
+          CODE=$(grep -m1 'versionCode' app/build.gradle | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          mkdir -p "$RUNNER_TEMP/out"
+          AAB="$RUNNER_TEMP/out/timeathon-$VER-$CODE.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$AAB"
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass:env KEY_PW "$AAB" upload
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass env:KEY_PW --ks-key-alias upload --out "$RUNNER_TEMP/out/timeathon-$VER-$CODE.apk" "$RUNNER_TEMP/aligned.apk"
+          FP=$(keytool -list -v -keystore "$KS" -storepass:env KEY_PW -alias upload | grep 'SHA256:' | sed 's/.*SHA256: //')
+          rm -f "$KS" "$RUNNER_TEMP/aligned.apk"
+          echo "Signed: Timeathon $VER (build $CODE). Upload key SHA-256: $FP" > "$RUNNER_TEMP/report/signed.txt"
+          {
+            echo "### Timeathon $VER (build $CODE): signed"
+            echo "- Upload the .aab to Play Console. The .apk installs straight on a phone for testing."
+            echo "- Upload key SHA-256 (goes in .well-known/assetlinks.json next to Play's app signing one): \`$FP\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Note when unsigned
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "Built, unsigned. Add ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD to get files Play Console accepts." > "$RUNNER_TEMP/report/signed.txt"
+          cat "$RUNNER_TEMP/report/signed.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the signed files
+        if: env.HAS_KEY == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: timeathon-android
+          path: ${{ runner.temp }}/out/
+          retention-days: 14
+      - name: Send to Google Play (Internal testing)
+        if: env.HAS_KEY == 'true' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.bobbmann.timeathon
+          releaseFiles: ${{ runner.temp }}/out/*.aab
+          track: internal
+          status: completed
+      - name: Leave results on the commit
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          REPORT: ${{ runner.temp }}/report
+          OUTCOME: ${{ job.status }}
+        with:
+          script: |
+            const fs = require('fs'), d = process.env.REPORT;
+            const rd = f => fs.existsSync(`${d}/${f}`) ? fs.readFileSync(`${d}/${f}`, 'utf8') : '(none)';
+            const text = ['## Signing', rd('signed.txt'), '## Badging', rd('badging.txt'), '## Gradle (last lines)', rd('gradle-tail.txt')].join('\n\n');
+            await github.rest.checks.create({ owner: context.repo.owner, repo: context.repo.repo,
+              name: 'timeathon-android: build', head_sha: context.sha, status: 'completed',
+              conclusion: process.env.OUTCOME === 'success' ? 'success' : 'failure',
+              output: { title: `Android build: ${process.env.OUTCOME}`, summary: rd('signed.txt').slice(0, 1000), text: text.slice(0, 60000) } });
