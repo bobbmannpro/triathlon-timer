@@ -32,6 +32,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://timeathon.com/timeathon-brand/assets/og-image.png" />
     <link rel="manifest" href="manifest.json" />
+    <script>
+      // Keep the browser's install offer (Android Chrome, desktop Chrome/Edge) until the Install bar asks for it.
+      window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__tmInstallEvt = e; window.dispatchEvent(new Event("tm-install-ready")); });
+      window.addEventListener("appinstalled", function () { window.__tmInstallEvt = null; try { localStorage.setItem("tm-installed", "1"); } catch (_) {} window.dispatchEvent(new Event("tm-install-ready")); });
+    </script>
     <!-- Brand marks live in timeathon-brand/ and are referenced by path so the
          single-file app doesn't carry them inline. LOGO_B64 below is the one
          exception: printed certificates open in a blank window with no base URL. -->
@@ -180,6 +185,7 @@
         color: var(--tm-ink-muted);
       }
       @media (max-width: 480px) { .tm-nav-btn { padding: 0 9px; font-size: 15px; } }
+      @media (max-width: 440px) { .tm-inst-sub { display: none; } }
       .tm-nav-btn[data-active="1"] { color: var(--tm-ink); background: none; box-shadow: inset 0 -4px 0 var(--tm-ink); }
 
       /* Course setup map. Phones only ever check a course, so the short map keeps
@@ -5289,6 +5295,54 @@
             {tab === "setup" && isHost && setupTab}
             {tab === "me" && myPanel}
             {tab === "standings" && standings}
+          </div>
+        );
+      }
+
+      // INSTALL BAR — top of every screen until the app is installed or they tap Not now.
+      // Android/desktop Chrome: one tap opens the browser's own install box.
+      // iPhone/iPad Safari (no install box exists): shows the two Share-menu steps.
+      function InstallBar() {
+        const ua = navigator.userAgent || "";
+        const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const android = /Android/.test(ua);
+        const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+        const [evt, setEvt] = React.useState(window.__tmInstallEvt || null);
+        const [hidden, setHidden] = React.useState(() => { try { return !!localStorage.getItem("tm-installed") || Date.now() < +(localStorage.getItem("tm-install-later") || 0); } catch (_) { return false; } });
+        const [steps, setSteps] = React.useState(false);
+        React.useEffect(() => { const f = () => { setEvt(window.__tmInstallEvt || null); try { if (localStorage.getItem("tm-installed")) setHidden(true); } catch (_) {} };
+          window.addEventListener("tm-install-ready", f); return () => window.removeEventListener("tm-install-ready", f); }, []);
+        if (standalone || hidden) return null;
+        if (!evt && !ios && !android) return null;   // a computer with no install offer: nothing to show
+        const later = () => { try { localStorage.setItem("tm-install-later", String(Date.now() + 14 * 86400000)); } catch (_) {} setHidden(true); };
+        const install = async () => {
+          if (evt) { try { evt.prompt(); const r = await evt.userChoice; window.__tmInstallEvt = null; setEvt(null); if (r && r.outcome === "accepted") { try { localStorage.setItem("tm-installed", "1"); } catch (_) {} setHidden(true); } } catch (_) { setSteps(true); } }
+          else setSteps(s => !s);
+        };
+        return (
+          <div role="region" aria-label="Install Timeathon" style={{ background: TM.ink, color: "#FFFFFF", padding: "10px 12px", fontFamily: "var(--tm-font)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 720, margin: "0 auto" }}>
+              <img src="timeathon-brand/icons/icon-192.png" alt="" width="40" height="40" style={{ borderRadius: 9, flexShrink: 0, display: "block" }} />
+              <div style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>
+                <div style={{ fontWeight: 900, fontSize: 17, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Timeathon app</div>
+                <div className="tm-inst-sub" style={{ fontSize: 13, color: "#D3DAE0" }}>Opens from your home screen, full screen</div>
+              </div>
+              <button onClick={install}
+                style={{ minHeight: 44, padding: "0 16px", borderRadius: 8, border: "3px solid #FFE27A", background: "#FFE27A", color: TM.ink, fontFamily: "var(--tm-font)", fontWeight: 900, fontSize: 16, cursor: "pointer", whiteSpace: "nowrap" }}>Install app</button>
+              <button onClick={later}
+                style={{ minHeight: 44, padding: "0 10px", borderRadius: 8, border: "2px solid #4F5F6E", background: "transparent", color: "#FFFFFF", fontFamily: "var(--tm-font)", fontWeight: 800, fontSize: 14, cursor: "pointer", whiteSpace: "nowrap" }}>Not now</button>
+            </div>
+            {steps && (
+              <div style={{ maxWidth: 720, margin: "10px auto 2px", background: "#12293F", borderRadius: 8, padding: "10px 12px", fontSize: 15, lineHeight: 1.45 }}>
+                {ios ? (<>
+                  <div><b style={{ color: "#FFE27A" }}>1.</b> Tap the <b>Share</b> button <svg width="16" height="18" viewBox="0 0 16 20" aria-hidden="true" style={{ verticalAlign: "-3px" }}><path d="M8 13V2M4 6l4-4 4 4M3 9H1.5v9.5h13V9H13" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> in Safari's toolbar.</div>
+                  <div><b style={{ color: "#FFE27A" }}>2.</b> Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</div>
+                </>) : (<>
+                  <div><b style={{ color: "#FFE27A" }}>1.</b> Tap the browser menu <b>⋮</b> at the top right.</div>
+                  <div><b style={{ color: "#FFE27A" }}>2.</b> Tap <b>Install app</b> or <b>Add to Home screen</b>.</div>
+                </>)}
+              </div>
+            )}
           </div>
         );
       }
@@ -20183,7 +20237,7 @@ Start a new race anyway?`)) return;
           );
         }
       }
-      ReactDOM.createRoot(document.getElementById("root")).render(<Boundary><App /></Boundary>);
+      ReactDOM.createRoot(document.getElementById("root")).render(<Boundary><InstallBar /><App /></Boundary>);
       const splash = document.getElementById("splash");
       if (splash) {
         // Let the hands finish their spin and land in the logo, then fade.
