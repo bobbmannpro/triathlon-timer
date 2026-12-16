@@ -3105,9 +3105,10 @@
       ];
       const billingCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
       // Access counts for this app when it came from a code or the owner, or from a subscription to this app.
-      const hostAccessLive = v => !!v && (v.via !== "stripe"
-        ? (!v.until || v.until > Date.now())
-        : !!(v.stripe && v.stripe[BILLING_APP] && v.stripe[BILLING_APP].until > Date.now()));
+      // 2026-12-16 Also a subscription bought inside the phone apps (Google Play or App Store), in v.store.
+      const subLive = (v, k) => !!(v[k] && v[k][BILLING_APP] && v[k][BILLING_APP].until > Date.now());
+      const hostAccessLive = v => !!v && (subLive(v, "stripe") || subLive(v, "store")
+        || (v.via !== "stripe" && v.via !== "store" && (!v.until || v.until > Date.now())));
 
       // Draw a signature with a finger or mouse. Hands back a trimmed PNG with a
       // transparent background, so it sits on any certificate.
