@@ -3100,7 +3100,8 @@
       const BILLING_APP = "tri";
       const BILLING_LIVE = false;
       const HOST_PLANS = [
-        { key: "month", price: "$10", per: "a month", note: "Month to month" },
+        { key: "year",  price: "$100", per: "a year",  note: "Best value — like $8.33 a month, saves $80" },
+        { key: "month", price: "$15",  per: "a month", note: "Month to month" },
       ];
       const billingCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
       // Access counts for this app when it came from a code or the owner, or from a subscription to this app.
