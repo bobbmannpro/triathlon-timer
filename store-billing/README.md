@@ -31,7 +31,7 @@ each purchase, so one purchase can't unlock two accounts.
    (`PROJECT_ID@appspot.gserviceaccount.com`, or the one `firebase functions:list` shows) with "View financial data" and "Manage orders and subscriptions".
 3. **Google Cloud** › Pub/Sub › create topic `play-billing`; give `google-play-developer-notifications@system.gserviceaccount.com` the Publisher role on it.
    Then Play Console › Monetization setup › Real-time developer notifications › topic `projects/PROJECT_ID/topics/play-billing` (both apps).
-4. **App Store Connect**, each app: Paid Apps agreement, banking and tax done; Subscriptions › group "Hosting" › the two IDs, $14.99 and $99.99 tiers (Apple prices end in .99) or the closest he picks.
+4. **App Store Connect**, each app: Paid Apps agreement, banking and tax done; Subscriptions › group "Hosting" › the two IDs, $15.00 and $100.00 price points (or the closest Apple offers).
 5. **App Store Connect** › App Information › App Store Server Notifications › Version 2, production and sandbox URL:
    `https://us-central1-PROJECT_ID.cloudfunctions.net/appleNotify`
 6. Put each app's numeric Apple ID (App Store Connect › App Information) in `store-billing/.env`:
