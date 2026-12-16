@@ -7717,6 +7717,8 @@
         }
         async function authSocial(kind) {
           setAuthError(""); setAuthWorking(true);
+          // The iPhone app's web view can't open sign-in popups: go to Apple's page and come back instead.
+          if (window.TM_APP === "ios") { try { await auth.signInWithRedirect(socialProvider(kind)); return; } catch (e) { setAuthError(friendlyAuthError(e && e.code)); setAuthWorking(false); return; } }
           try { await auth.signInWithPopup(socialProvider(kind)); }
           catch (e) {
             if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) { try { await auth.signInWithRedirect(socialProvider(kind)); return; } catch (e2) { e = e2; } }
@@ -7780,6 +7782,11 @@
             const viaPw = (u.providerData || []).some(p => p.providerId === "password");
             const soc = (u.providerData || []).find(p => p.providerId === "google.com" || p.providerId === "apple.com");
             if (viaPw) await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, deletePw));
+            else if (soc && window.TM_APP === "ios") {
+              // No popups in the iPhone app. Firebase lets an account that signed in within the last few minutes delete itself.
+              const at = Date.parse((u.metadata && u.metadata.lastSignInTime) || "") || 0;
+              if (Date.now() - at > 4 * 60000) { setDeleteStep(1); setPrivacyMsg("For your safety, sign out, sign back in with Apple, then tap Delete my account again within 5 minutes."); return; }
+            }
             else if (soc) await u.reauthenticateWithPopup(socialProvider(soc.providerId === "google.com" ? "google" : "apple"));
             const uid = u.uid;
             const codes = Object.keys(joinedRaces || {});
