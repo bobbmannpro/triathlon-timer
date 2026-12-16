@@ -47,6 +47,9 @@ jobs:
           add NSPhotoLibraryUsageDescription string "Choose photos for racer profiles and race pages."
           add NSPhotoLibraryAddUsageDescription string "Save result cards and certificates to your photos."
           add ITSAppUsesNonExemptEncryption bool false
+          # 2026-12-16: dark status bar text over the sand page, set by the app (the page has no safe-area padding)
+          add UIStatusBarStyle string UIStatusBarStyleDarkContent
+          add UIViewControllerBasedStatusBarAppearance bool false
           /usr/libexec/PlistBuddy -c "Print" "$P"
           # Timeathon native handler (keep-awake, haptics, share) in ios/native
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
