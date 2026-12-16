@@ -4204,6 +4204,11 @@
       const chSrcText = x => !x ? "Other" : x.src === "shot" ? "Screenshot" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
       const CH_KIND = { swim: { label: "Swim", icon: "🏊", colour: TM.swim }, bike: { label: "Bike", icon: "🚴", colour: TM.bike }, run: { label: "Run", icon: "🏃", colour: TM.run } };
+      // Sport pick buttons keep their own sport colour (btnStyle turns most colours
+      // into ink), so swim, bike and run always look different: filled when picked,
+      // outlined in the same colour when not.
+      const chSportBtn = (s, off) => { const c = (CH_KIND[s] || CH_KIND.run).colour;
+        return { ...btnStyle(TM.ink, off), background: off ? TM.bg : c, border: `2px solid ${c}`, color: off ? c : "#FFFFFF" }; };
       const CH_DIV_PRESETS = [
         { id: "full", name: "The 140.6 Experiment", goals: { swim: 2.4, bike: 112, run: 26.2 } },
         { id: "half", name: "The 70.3 Experiment", goals: { swim: 1.2, bike: 56, run: 13.1 } },
@@ -4981,7 +4986,7 @@
                         <>
                           <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                             {sports.map(sp => <button type="button" key={sp} onClick={() => put({ sport: sp })} aria-pressed={r.sport === sp}
-                              style={{ ...btnStyle(CH_KIND[sp].colour, r.sport !== sp), flex: 1, minHeight: 48, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={sp} size={22} />{CH_KIND[sp].label}</button>)}
+                              style={{ ...chSportBtn(sp, r.sport !== sp), flex: 1, minHeight: 48, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={sp} size={22} />{CH_KIND[sp].label}</button>)}
                           </div>
                           {!r.sport && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 4 }}>The file doesn't say which sport this was — pick it.</div>}
                         </>
@@ -5002,7 +5007,7 @@
                 {goal && (
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                     {sports.map(s => <button type="button" key={s} onClick={() => setEntry({ ...entry, sport: s, du: s === "swim" ? (entry.du || "yd") : "" })} aria-pressed={entry.sport === s}
-                      style={{ ...btnStyle(CH_KIND[s].colour, entry.sport !== s), flex: 1, minHeight: 50, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={s} size={22} />{CH_KIND[s].label}</button>)}
+                      style={{ ...chSportBtn(s, entry.sport !== s), flex: 1, minHeight: 50, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={s} size={22} />{CH_KIND[s].label}</button>)}
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -5103,7 +5108,7 @@
                 <div style={{ display: "flex", gap: 6 }}>
                   {["swim", "bike", "run"].map(s => { const on = sports.includes(s); return (
                     <button key={s} onClick={() => { const n = on ? sports.filter(x => x !== s) : [...sports, s].sort((a, b) => ["swim", "bike", "run"].indexOf(a) - ["swim", "bike", "run"].indexOf(b)); if (n.length) set("sports", n); }}
-                      aria-pressed={on} style={{ ...btnStyle(CH_KIND[s].colour, !on), flex: 1, minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name={s} size={20} />{CH_KIND[s].label}</button>); })}
+                      aria-pressed={on} style={{ ...chSportBtn(s, !on), flex: 1, minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}><LineIcon name={s} size={20} />{CH_KIND[s].label}</button>); })}
                 </div>
                 <div style={{ ...TM_LABEL, marginTop: 10 }}>Divisions — athletes pick one</div>
                 {divs.map((d, i) => (
