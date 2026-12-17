@@ -29,7 +29,7 @@ const app = `
         </div>);
       }
       ReactDOM.createRoot(document.getElementById('root')).render(<App />);`;
-const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+const html = `<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>

@@ -4568,7 +4568,8 @@
             else lay.current.acc = L.circle(last, { radius: Math.max(5, acc || 5), color: colour, weight: 1, fillColor: colour, fillOpacity: 0.15 }).addTo(map);
             if (lay.current.me) lay.current.me.setLatLng(last);
             else lay.current.me = L.circleMarker(last, { radius: 8, color: "#FFFFFF", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
-            if (followRef.current) map.setView(last, Math.max(map.getZoom() || 16, 15), { animate: true });
+            // Following: keep the whole route in view, start to here, like the picture he picked.
+            if (followRef.current) { if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 17, animate: false }); else map.setView(last, 17); }
           } else {
             if (!lay.current.end) lay.current.end = L.circleMarker(last, { radius: 7, color: "#FFFFFF", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
             if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 17 });
@@ -4577,8 +4578,8 @@
         function recenter() {
           const map = mapRef.current; if (!map || !pts || !pts.length) return;
           followRef.current = true; setFollow(true);
-          if (live) map.setView(pts[pts.length - 1], Math.max(map.getZoom() || 16, 16), { animate: true });
-          else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 17 });
+          if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), live ? { padding: [30, 30], maxZoom: 17 } : { padding: [24, 24], maxZoom: 17 });
+          else map.setView(pts[0], 17);
         }
         const pill = on => ({ border: "none", borderRadius: 18, padding: "6px 12px", minHeight: 34, fontFamily: "var(--tm-font)", fontWeight: 800, fontSize: 14, background: on ? TM.ink : "transparent", color: on ? "#FFFFFF" : TM.ink, cursor: "pointer" });
         return (
