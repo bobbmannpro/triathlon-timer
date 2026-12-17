@@ -41,5 +41,7 @@ jobs:
             await make('route-map: log', 'Route map check log', 'Last lines', log.slice(-60000));
             if (fs.existsSync(d)) for (const f of fs.readdirSync(d).filter(f => f.endsWith('.jpg'))) {
               const b64 = fs.readFileSync(`${d}/${f}`).toString('base64');
-              await make(`route-map: shot ${f}`, f, b64.length < 64000 ? 'Screenshot (base64 JPEG)' : `too big: ${b64.length}`, b64.length < 64000 ? b64 : undefined);
+              const n = Math.ceil(b64.length / 60000);
+              for (let i = 0; i < n; i++)
+                await make(`route-map: shot ${f} part ${i + 1} of ${n}`, f, `Screenshot (base64 JPEG) part ${i + 1} of ${n}`, b64.slice(i * 60000, (i + 1) * 60000));
             }
