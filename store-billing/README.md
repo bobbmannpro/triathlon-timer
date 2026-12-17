@@ -41,5 +41,6 @@ each purchase, so one purchase can't unlock two accounts.
    ```
    (Not secret. No keys or passwords are needed: Google uses the service account, Apple signs its own messages.)
 7. From this folder on the PC: `npm install`, then `firebase deploy --only functions:store-billing`.
+   That deploy also adds `adminUsers` (2026-12-17), which fills the Admin page's People tab with every account that has signed up. The admin page also needs the new database rules: from the triathlon-timer folder, `firebase deploy --only database`.
    This codebase is separate, so it never removes the Stripe functions.
 8. Turn the buttons on: `STORE_LIVE = true` in each app's index.html (and `BILLING_LIVE = true` for the website), after a test purchase with a Play license tester and an Apple sandbox account.
