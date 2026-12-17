@@ -3109,6 +3109,10 @@
       const subLive = (v, k) => !!(v[k] && v[k][BILLING_APP] && v[k][BILLING_APP].until > Date.now());
       const hostAccessLive = v => !!v && (subLive(v, "stripe") || subLive(v, "store")
         || (v.via !== "stripe" && v.via !== "store" && (!v.until || v.until > Date.now())));
+      // 2026-12-17 Only triathlons and Timed Tris need the hosting plan. Bike / Run and Challenge are free.
+      const PAID_KINDS = ["triathlon", "timed"];
+      // Inside the phone apps the website's prices and links stay hidden (store rules); codes still work.
+      const TM_IN_APP = !!(window.TM_APP || window.SwimmeetAndroid || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tmNative));
 
       // Draw a signature with a finger or mouse. Hands back a trimmed PNG with a
       // transparent background, so it sits on any certificate.
@@ -5629,6 +5633,8 @@
         // 0 = the step list (editing a saved race), 1-5 = wizard steps.
         const [setupStep, setSetupStep] = useState(1);
         const [newRaceKind, setNewRaceKind] = useState("triathlon");
+        const [hostPaywall, setHostPaywall] = useState(false);   // the triathlon hosting sign-up, opened from a paid kind
+        useEffect(() => { if (hostAccess) setHostPaywall(false); }, [!!hostAccess]);
         const [timedCode, setTimedCode] = useState(null);       // Timed Tri open on screen
         const [timedViewer, setTimedViewer] = useState(false);
         const [timedSaved, setTimedSaved] = useState({});        // this host's Timed Tris
@@ -12522,7 +12528,7 @@
             const pc = (await rtdb.ref("promoCodes/" + code).once("value")).val();
             if (!pc) throw new Error("no code");
             const until = pc.days > 0 ? Date.now() + pc.days * 86400000 : null;
-            await rtdb.ref("hostAccess/" + currentUser.uid).set({ via: "promo", code, at: Date.now(), email: currentUser.email || "", ...(until ? { until } : {}) });
+            await rtdb.ref("hostAccess/" + currentUser.uid).update({ via: "promo", code, at: Date.now(), email: currentUser.email || "", until: until || null });
             rtdb.ref("promoCodes/" + code + "/redeemed/" + currentUser.uid).set({ email: currentUser.email || "", at: Date.now(), ...(until ? { until } : {}) }).catch(() => {});
             setPromoMsg({ ok: true, text: until ? `You're in until ${new Date(until).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })} — welcome, host!` : "You're in — welcome, host!" });
           } catch (e) {
@@ -12556,7 +12562,7 @@
               const pc = (await rtdb.ref("promoCodes/" + c).once("value")).val();
               if (!pc) throw new Error("no code");
               const until = pc.days > 0 ? Date.now() + pc.days * 86400000 : null;
-              await rtdb.ref("hostAccess/" + currentUser.uid).set({ via: "promo", code: c, at: Date.now(), email: currentUser.email || "", ...(until ? { until } : {}) });
+              await rtdb.ref("hostAccess/" + currentUser.uid).update({ via: "promo", code: c, at: Date.now(), email: currentUser.email || "", until: until || null });
               rtdb.ref("promoCodes/" + c + "/redeemed/" + currentUser.uid).set({ email: currentUser.email || "", at: Date.now(), ...(until ? { until } : {}) }).catch(() => {});
               setPromoMsg({ ok: true, text: "You're in — welcome, host!" });
             } catch (e) { setPromoMsg({ ok: false, text: "Your invite code didn't work — ask whoever sent it for a new link." }); }
@@ -13537,21 +13543,25 @@ Start a new race anyway?`)) return;
           );
         }
 
-        if (isHost && signedIn && hostAccess === null) {
+        if (isHost && signedIn && hostAccess === null && hostPaywall) {
           return (
             <div style={{ minHeight: "100vh", background: TM.bg, color: TM.ink }}>
-              <div style={{ background: TM.swim, color: "#FFFFFF", padding: "24px 20px 28px" }}>
-                <button onClick={() => { setChosenRole(null); setRolePickerOpen(true); try { localStorage.removeItem("tm-role"); } catch (_) {} }}
-                  style={{ ...btnStyle("#FFFFFF", true), color: "#FFFFFF", borderColor: "#FFFFFF", minHeight: 44 }}>← Change role</button>
-                <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.4, marginTop: 18 }}>HOST</div>
-                <h1 style={{ ...TM_DISPLAY, color: "#FFFFFF", marginTop: 4 }}>Run your race on Timeathon</h1>
+              <div style={{ background: TM.ink, color: "#FFFFFF", padding: "24px 20px 28px" }}>
+                <button onClick={() => setHostPaywall(false)}
+                  style={{ ...btnStyle("#FFFFFF", true), color: "#FFFFFF", borderColor: "#FFFFFF", minHeight: 44 }}>← Back</button>
+                <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.4, marginTop: 18 }}>HOST A TRIATHLON</div>
+                <h1 style={{ ...TM_DISPLAY, color: "#FFFFFF", marginTop: 4 }}>Time your triathlon live</h1>
               </div>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 16px 60px" }}>
                 <TutorialButton which="intro" onOpen={setVideoOpen} style={{ marginBottom: 14 }} />
                 <VideoModal video={videoOpen} onClose={() => setVideoOpen(null)} />
-                <div style={{ fontSize: 17, lineHeight: 1.5 }}>
-                  Live timing from phones, lap counting by parents, live standings, certificates, results emails and photo albums — for triathlons, timed tris, challenges and bike rides.
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {[[TM.ink, "Live splits from phones, swim to finish"], [TM.run, "Waves, laps and live standings for parents"], [TM.warn, "Certificates and results emails"]].map(([c, t], i) => (
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: 700 }}>
+                      <span aria-hidden="true" style={{ width: 14, height: 34, borderRadius: 7, background: c, flex: "none" }} />{t}</div>
+                  ))}
                 </div>
+                {!TM_IN_APP && <>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 18 }}>
                   {HOST_PLANS.map((pl, pi) => (
                     <div key={pl.key} style={{ ...rowStyle(pi === 0 ? TM.swim : TM.ink), flex: "1 1 220px", display: "flex", flexDirection: "column" }}>
@@ -13563,9 +13573,11 @@ Start a new race anyway?`)) return;
                     </div>
                   ))}
                 </div>
-                <div style={{ ...TM_CAPTION, marginTop: 8 }}>Cancel any time. Athletes and spectators are always free.</div>
+                <div style={{ ...TM_CAPTION, marginTop: 8 }}>Cancel any time. Bike / Run and Challenge stay free. Athletes and spectators are always free.</div>
                 {billErr && <div role="alert" style={{ fontSize: 15, fontWeight: 700, color: TM.live, marginTop: 10 }}>{billErr}</div>}
                 {!BILLING_LIVE && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 10 }}>Online sign-up opens soon. Have a promo code? Enter it below.</div>}
+                </>}
+                {TM_IN_APP && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 14 }}>Have a host code? Enter it below. Bike / Run and Challenge stay free.</div>}
                 {subPending && <div style={{ fontSize: 15, fontWeight: 700, color: TM.run, marginTop: 10 }}>✓ Thanks for subscribing! Switching your hosting on — this page unlocks by itself in a few seconds.</div>}
                 <div style={{ marginTop: 22 }}>
                   <label htmlFor="promo" style={TM_LABEL}>Promo code</label>
@@ -13958,7 +13970,7 @@ Start a new race anyway?`)) return;
                     <ArrowIcon size={24} />
                   </button>
                 );
-                const newOf = k => { setNewRaceKind(k); setNewRaceName(""); setNewRaceCode(friendlyCode()); if (k === "bike") setNewRaceSport("bike"); setView("newrace"); };
+                const newOf = k => { if (PAID_KINDS.includes(k) && !hostAccess) { setHostPaywall(true); window.scrollTo(0, 0); return; } setNewRaceKind(k); setNewRaceName(""); setNewRaceCode(friendlyCode()); if (k === "bike") setNewRaceSport("bike"); setView("newrace"); };
 
                 // ── one kind: new, open now, in the works, past, results, photos, tools ──
                 if (homeKind) {
@@ -14134,7 +14146,12 @@ Start a new race anyway?`)) return;
                               selectMode(k === "bike" ? "bike" : "triathlon"); }}
                             style={{ ...rowStyle(K.colour), display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 86, cursor: "pointer", textAlign: "left", color: TM.ink }}>
                             <span style={{ flex: 1, minWidth: 0 }}>
-                              <span style={{ display: "block", fontSize: 22, fontWeight: 900, color: K.colour }}>{K.label}</span>
+                              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <span style={{ fontSize: 22, fontWeight: 900, color: K.colour }}>{K.label}</span>
+                                {PAID_KINDS.includes(k)
+                                  ? (!hostAccess && <span style={{ fontSize: 12, fontWeight: 800, color: "#FFFFFF", background: TM.ink, borderRadius: 999, padding: "3px 8px" }}>PAID</span>)
+                                  : <span style={{ fontSize: 12, fontWeight: 800, color: "#04613F", border: "2px solid #04613F", borderRadius: 999, padding: "1px 7px" }}>FREE</span>}
+                              </span>
                               <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{bits.length ? bits.join(" · ") : KIND_BLURB[k]}</span>
                             </span>
                             <ArrowIcon />
