@@ -1,0 +1,178 @@
+# 2026-12-16 Timeathon iPhone app (Capacitor shell in ios/): makes the Xcode project, checks it compiles, runs it on a
+# virtual iPhone for screenshots, and (manual run with "Upload to TestFlight" ticked) signs it and uploads it to TestFlight.
+# Upload needs repo secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API key, Admin role).
+# Without them only the compile check and screenshots run. Results are written on the commit as check runs
+# named "timeathon-ios: ...". See ios/README.md.
+name: iPhone app (TestFlight build)
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to TestFlight
+        type: boolean
+        default: false
+  push:
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+permissions:
+  contents: read
+  checks: write
+jobs:
+  build:
+    runs-on: macos-15   # 2026-12-16: macos-26 jobs kept waiting for a Mac and got cancelled (macos-15 has Xcode 26.3 too)
+    timeout-minutes: 40
+    env:
+      HAS_KEY: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+      WANT_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Use the newest Xcode (App Store needs the iOS 26 SDK or later)
+        run: |
+          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+      - name: Make the Xcode project
+        working-directory: ios
+        run: |
+          set -e
+          npm install --no-audit --no-fund
+          npx cap add ios
+          cp AppIcon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          P=ios/App/App/Info.plist
+          add() { /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$1 $3" "$P"; }
+          add NSCameraUsageDescription string "Take a photo for a racer's profile, a team picture or a finish-line shot."
+          add NSLocationWhenInUseUsageDescription string "Record your ride or run with GPS for a challenge, and show your route on the map."
+          add NSPhotoLibraryUsageDescription string "Choose photos for racer profiles and race pages."
+          add NSPhotoLibraryAddUsageDescription string "Save result cards and certificates to your photos."
+          add ITSAppUsesNonExemptEncryption bool false
+          # 2026-12-16: dark status bar text over the sand page, set by the app (the page has no safe-area padding)
+          add UIStatusBarStyle string UIStatusBarStyleDarkContent
+          add UIViewControllerBasedStatusBarAppearance bool false
+          /usr/libexec/PlistBuddy -c "Print" "$P"
+          # Timeathon native handler (keep-awake, haptics, share) in ios/native
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          ruby add-native.rb ios/App/App.xcodeproj "$GITHUB_WORKSPACE/ios/native" ios/App/App/Base.lproj/Main.storyboard
+          grep -o 'customClass="[A-Za-z]*"' ios/App/App/Base.lproj/Main.storyboard
+      - name: Compile check (no signing)
+        if: env.WANT_UPLOAD != 'true'
+        working-directory: ios/ios/App
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -40 | tee "$RUNNER_TEMP/report/xcode-tail.txt"
+          echo "### iPhone app compiles" >> "$GITHUB_STEP_SUMMARY"
+          echo "compiles" > "$RUNNER_TEMP/report/compiled.txt"
+      - name: Run on a virtual iPhone (screenshots + a video)
+        if: env.WANT_UPLOAD != 'true'
+        continue-on-error: true
+        run: |
+          set -ex
+          mkdir -p "$RUNNER_TEMP/report"
+          exec > >(tee -a "$RUNNER_TEMP/report/sim.txt") 2>&1
+          APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/App.app)
+          OUT="$RUNNER_TEMP/sim"; mkdir -p "$OUT"
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']];print(sorted(c,key=lambda t:(t[0],t[1]['name']))[-1][1]['udid'])")
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl io "$DEV" recordVideo --codec h264 "$OUT/launch.mp4" & REC=$!
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" com.bobbmann.timeathon
+          for t in 3 8 15 25; do sleep $((t - ${LAST:-0})); LAST=$t; xcrun simctl io "$DEV" screenshot "$OUT/after-${t}s.png"; done
+          kill -INT $REC; sleep 3
+          (cd "$(dirname "$APP")" && zip -qry "$OUT/Timeathon-simulator-app.zip" App.app)
+          # Small copies of the screenshots in the log, so they can be read without downloading.
+          for f in "$OUT"/*.png; do sips -s format jpeg -s formatOptions 45 -Z 600 "$f" --out "${f%.png}.jpg" >/dev/null; done
+      - name: Save the virtual iPhone results
+        if: env.WANT_UPLOAD != 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: iphone-simulator
+          path: ${{ runner.temp }}/sim
+          retention-days: 7
+      - name: Leave results on the commit
+        if: always() && env.WANT_UPLOAD != 'true'
+        uses: actions/github-script@v7
+        env:
+          REPORT: ${{ runner.temp }}/report
+          SIM: ${{ runner.temp }}/sim
+        with:
+          script: |
+            const fs = require('fs');
+            const make = (name, title, summary, text) => github.rest.checks.create({
+              owner: context.repo.owner, repo: context.repo.repo, name, head_sha: context.sha,
+              status: 'completed', conclusion: 'neutral', output: text ? { title, summary, text } : { title, summary } });
+            const rd = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '(none)';
+            const ok = fs.existsSync(`${process.env.REPORT}/compiled.txt`);
+            await make('timeathon-ios: simulator log', 'Simulator log', 'Last lines of the virtual iPhone run', rd(`${process.env.REPORT}/sim.txt`).slice(-60000));
+            await make('timeathon-ios: compile', ok ? 'Compiles' : 'Did not compile', ok ? 'The iPhone app compiles.' : 'See the log.', rd(`${process.env.REPORT}/xcode-tail.txt`).slice(0, 60000));
+            const d = process.env.SIM;
+            if (fs.existsSync(d)) for (const f of fs.readdirSync(d).filter(f => f.endsWith('.jpg'))) {
+              const b64 = fs.readFileSync(`${d}/${f}`).toString('base64');
+              if (b64.length < 64000) await make(`timeathon-ios: shot ${f}`, f, 'Screenshot (base64 JPEG)', b64);
+              else await make(`timeathon-ios: shot ${f}`, f, `too big: ${b64.length}`);
+            }
+      - name: Stop if the Apple secrets are missing
+        if: env.WANT_UPLOAD == 'true' && env.HAS_KEY != 'true'
+        run: |
+          echo "::error::Upload asked for, but APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID or ASC_KEY_P8 is not set in the repo secrets."
+          exit 1
+      - name: Sign and upload to TestFlight
+        if: env.WANT_UPLOAD == 'true' && env.HAS_KEY == 'true'
+        working-directory: ios/ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -eo pipefail
+          # The archive is built unsigned (a development profile would need a registered iPhone);
+          # the export step signs it for the App Store with Apple's cloud signing.
+          # Phone pastes can add spaces or lose line breaks: clean the IDs and rebuild the key file.
+          TEAM=$(printf '%s' "$TEAM" | tr -d '[:space:]')
+          KEY_ID=$(printf '%s' "$KEY_ID" | tr -d '[:space:]')
+          ISSUER=$(printf '%s' "$ISSUER" | tr -d '[:space:]')
+          KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          BODY=$(printf '%s' "$KEY_P8" | sed -e 's/-----[A-Z ]*-----//g' | tr -d '[:space:]')
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$BODY" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+          echo "Key ID length ${#KEY_ID}, issuer length ${#ISSUER}, team length ${#TEAM}, key body length ${#BODY}"
+          # Ask Apple directly whether this key works (prints only the status, never the key).
+          KEY="$KEY" KEY_ID="$KEY_ID" ISSUER="$ISSUER" ruby -ropenssl -rjson -rbase64 -rnet/http -e '
+            k = OpenSSL::PKey::EC.new(File.read(ENV["KEY"])) rescue (puts "Key file is not a valid private key"; exit 1)
+            b = ->(x){ Base64.urlsafe_encode64(x).delete("=") }
+            h = b.(JSON.dump(alg: "ES256", kid: ENV["KEY_ID"], typ: "JWT"))
+            t = Time.now.to_i
+            pl = b.(JSON.dump(iss: ENV["ISSUER"], iat: t, exp: t + 600, aud: "appstoreconnect-v1"))
+            der = k.sign(OpenSSL::Digest::SHA256.new, "#{h}.#{pl}")
+            r, s = OpenSSL::ASN1.decode(der).value.map { |v| v.value.to_s(2).rjust(32, "\0")[-32, 32] }
+            jwt = "#{h}.#{pl}.#{b.(r + s)}"
+            u = URI("https://api.appstoreconnect.apple.com/v1/apps?limit=5")
+            res = Net::HTTP.get_response(u, { "Authorization" => "Bearer #{jwt}" })
+            puts "Apple key check: HTTP #{res.code}"
+            j = JSON.parse(res.body) rescue {}
+            (j["errors"] || []).each { |e| puts "  #{e["title"]}: #{e["detail"]}" }
+            (j["data"] || []).each { |a| puts "  app: #{a.dig("attributes", "bundleId")}" }
+            exit(res.code == "200" ? 0 : 1)'
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" "${AUTH[@]}" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive | tail -40
+          cat > "$RUNNER_TEMP/export.plist" <<PL
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>destination</key><string>upload</string>
+          <key>teamID</key><string>$TEAM</string>
+          <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PL
+          sed -i '' 's/^ *//' "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}" | tail -40
+          rm -f "$KEY"
+          echo "### Uploaded build ${{ github.run_number }} to TestFlight" >> "$GITHUB_STEP_SUMMARY"

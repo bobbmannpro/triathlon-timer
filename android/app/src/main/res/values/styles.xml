@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 2026-12-16 Timeathon: translucent launcher so the sand splash shows straight away. -->
+    <style name="AppTheme" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>

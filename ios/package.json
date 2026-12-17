@@ -1,0 +1,12 @@
+{
+  "name": "timeathon-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "iPhone shell for Timeathon (Capacitor). The Xcode project is made fresh in GitHub Actions, not kept here.",
+  "dependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0"
+  }
+}

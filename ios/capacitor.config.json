@@ -1,0 +1,19 @@
+{
+  "appId": "com.bobbmann.timeathon",
+  "appName": "Timeathon",
+  "webDir": "www",
+  "backgroundColor": "#F4F1EA",
+  "server": {
+    "url": "https://timeathon.com/?app=ios",
+    "allowNavigation": [
+      "timeathon.com",
+      "timeathon.firebaseapp.com",
+      "appleid.apple.com",
+      "*.apple.com"
+    ]
+  },
+  "ios": {
+    "contentInset": "always",
+    "allowsLinkPreview": false
+  }
+}
