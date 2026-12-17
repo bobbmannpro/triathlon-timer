@@ -4478,6 +4478,125 @@
         );
       }
 
+      // ── My route (challenge GPS rides and runs) ──────────────────────────────
+      // While a phone records a challenge ride or run, its route is drawn on a map
+      // as it goes. Once saved, the route stays on that phone only (localStorage,
+      // keyed by challenge and entry), so nobody else ever sees where you went.
+      // Routes are stored as Google-style encoded polylines to keep them small.
+      function chRouteEnc(pts) {
+        let out = "", pl = 0, pg = 0;
+        const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ""; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+        for (const p of pts) { const la = Math.round(p[0] * 1e5), lg = Math.round(p[1] * 1e5); out += enc(la - pl) + enc(lg - pg); pl = la; pg = lg; }
+        return out;
+      }
+      function chRouteDec(s) {
+        const pts = []; let i = 0, la = 0, lg = 0;
+        const dec = () => { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20 && i < s.length); return (r & 1) ? ~(r >> 1) : (r >> 1); };
+        while (i < s.length) { la += dec(); lg += dec(); pts.push([la / 1e5, lg / 1e5]); }
+        return pts;
+      }
+      const chRouteKey = (code, id) => "tm-route-" + code + "-" + id;
+      function chRouteLoad(code, id) {
+        try { const v = JSON.parse(localStorage.getItem(chRouteKey(code, id)) || "null"); return v && v.p ? { ...v, pts: chRouteDec(v.p) } : null; } catch (_) { return null; }
+      }
+      function chRouteSave(code, id, pts, sport) {
+        if (!pts || pts.length < 2) return;
+        try { localStorage.setItem(chRouteKey(code, id), JSON.stringify({ p: chRouteEnc(pts), s: sport || "run" })); } catch (_) {}
+      }
+      function chRouteDrop(code, id) { try { localStorage.removeItem(chRouteKey(code, id)); } catch (_) {} }
+
+      // Small picture of a saved route: the line and its start, no map tiles,
+      // so a list of rides costs nothing to draw.
+      function RouteThumb({ pts, colour, size = 64 }) {
+        if (!pts || pts.length < 2) return null;
+        const cos = Math.cos(pts[0][0] * Math.PI / 180);
+        const xs = pts.map(p => p[1] * cos), ys = pts.map(p => -p[0]);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const span = Math.max(x1 - x0, y1 - y0) || 1e-6, pad = 8, k = (size - pad * 2) / span;
+        const ox = pad + ((size - pad * 2) - (x1 - x0) * k) / 2, oy = pad + ((size - pad * 2) - (y1 - y0) * k) / 2;
+        const P = i => [ox + (xs[i] - x0) * k, oy + (ys[i] - y0) * k];
+        const d = pts.map((_, i) => (i ? "L" : "M") + P(i).map(v => v.toFixed(1)).join(" ")).join("");
+        const s = P(0);
+        return (
+          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" style={{ background: TM.paper, borderRadius: 8, border: `1px solid ${TM.line}`, flex: "none" }}>
+            <path d={d} fill="none" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={d} fill="none" stroke={colour} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx={s[0]} cy={s[1]} r="5" fill={TM.ink} stroke="#FFFFFF" strokeWidth="1.5" />
+          </svg>
+        );
+      }
+
+      // The route on a real map. live: follows you as you move (until you pan it
+      // yourself; the target button brings it back) with your GPS circle.
+      // Roads / Satellite is remembered on this phone.
+      function RouteMap({ pts, n, colour, live, acc, height = 240 }) {
+        const elRef = React.useRef(null), mapRef = React.useRef(null), lay = React.useRef({}), followRef = React.useRef(true);
+        const [base, setBase] = React.useState(() => { try { return localStorage.getItem("tm-route-basemap") === "satellite" ? "satellite" : "roads"; } catch (_) { return "roads"; } });
+        const [follow, setFollow] = React.useState(true);
+        React.useEffect(() => {
+          if (!elRef.current || typeof L === "undefined") return;
+          const map = L.map(elRef.current, { zoomControl: false, attributionControl: false, maxZoom: 20 });
+          map.on("dragstart", () => { followRef.current = false; setFollow(false); });
+          mapRef.current = map;
+          if (pts && pts.length) map.setView(pts[pts.length - 1], 16); else map.setView([39.5, -98.35], 4);
+          setTimeout(() => { try { map.invalidateSize(); } catch (_) {} }, 50);
+          return () => { try { map.remove(); } catch (_) {} mapRef.current = null; lay.current = {}; };
+        }, []);
+        React.useEffect(() => {
+          const map = mapRef.current; if (!map) return;
+          const b = BIKE_BASEMAPS[base] || BIKE_BASEMAPS.roads;
+          ["tile", "labels"].forEach(k => { if (lay.current[k]) { try { map.removeLayer(lay.current[k]); } catch (_) {} lay.current[k] = null; } });
+          lay.current.tile = L.tileLayer(b.url, { subdomains: b.subdomains, maxZoom: 20, maxNativeZoom: b.maxZoom }).addTo(map);
+          lay.current.tile.setZIndex(1);
+          if (b.labels) { lay.current.labels = L.tileLayer(b.labels, { maxZoom: 20, maxNativeZoom: b.maxZoom }).addTo(map); lay.current.labels.setZIndex(2); }
+          try { localStorage.setItem("tm-route-basemap", base); } catch (_) {}
+        }, [base]);
+        React.useEffect(() => {
+          const map = mapRef.current; if (!map || !pts || !pts.length) return;
+          const last = pts[pts.length - 1];
+          if (pts.length > 1) {
+            if (lay.current.casing) { lay.current.casing.setLatLngs(pts); lay.current.line.setLatLngs(pts); }
+            else {
+              lay.current.casing = L.polyline(pts, { color: "#FFFFFF", weight: 9, opacity: 0.95 }).addTo(map);
+              lay.current.line = L.polyline(pts, { color: colour, weight: 5, opacity: 1 }).addTo(map);
+            }
+          }
+          if (!lay.current.start) lay.current.start = L.marker(pts[0], { interactive: false, icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+            html: `<div style="width:22px;height:22px;border-radius:50%;background:${TM.ink};border:2px solid #fff;color:#fff;font:900 12px/18px var(--tm-font),sans-serif;text-align:center">S</div>` }) }).addTo(map);
+          if (live) {
+            if (lay.current.acc) lay.current.acc.setLatLng(last).setRadius(Math.max(5, acc || 5));
+            else lay.current.acc = L.circle(last, { radius: Math.max(5, acc || 5), color: colour, weight: 1, fillColor: colour, fillOpacity: 0.15 }).addTo(map);
+            if (lay.current.me) lay.current.me.setLatLng(last);
+            else lay.current.me = L.circleMarker(last, { radius: 8, color: "#FFFFFF", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
+            if (followRef.current) map.setView(last, Math.max(map.getZoom() || 16, 15), { animate: true });
+          } else {
+            if (!lay.current.end) lay.current.end = L.circleMarker(last, { radius: 7, color: "#FFFFFF", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
+            if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 17 });
+          }
+        }, [n, acc, colour, live]);
+        function recenter() {
+          const map = mapRef.current; if (!map || !pts || !pts.length) return;
+          followRef.current = true; setFollow(true);
+          if (live) map.setView(pts[pts.length - 1], Math.max(map.getZoom() || 16, 16), { animate: true });
+          else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 17 });
+        }
+        const pill = on => ({ border: "none", borderRadius: 18, padding: "6px 12px", minHeight: 34, fontFamily: "var(--tm-font)", fontWeight: 800, fontSize: 14, background: on ? TM.ink : "transparent", color: on ? "#FFFFFF" : TM.ink, cursor: "pointer" });
+        return (
+          <div style={{ position: "relative", height, borderRadius: 8, overflow: "hidden", border: `2px solid ${TM.line}`, background: TM.paper }}>
+            <div ref={elRef} style={{ position: "absolute", inset: 0 }} />
+            <div style={{ position: "absolute", top: 8, left: 8, zIndex: 500, display: "flex", background: "#FFFFFF", borderRadius: 20, padding: 2, boxShadow: "0 1px 4px rgba(0,0,0,0.25)" }}>
+              <button onClick={() => setBase("roads")} style={pill(base === "roads")}>Roads</button>
+              <button onClick={() => setBase("satellite")} style={pill(base === "satellite")}>Satellite</button>
+            </div>
+            <button onClick={recenter} aria-label={live ? "Follow me" : "Show the whole route"} title={live ? "Follow me" : "Show the whole route"}
+              style={{ position: "absolute", top: 8, right: 8, zIndex: 500, width: 42, height: 42, borderRadius: "50%", border: "none", background: "#FFFFFF", boxShadow: "0 1px 4px rgba(0,0,0,0.25)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", opacity: live && follow ? 0.6 : 1 }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke={TM.swim} strokeWidth="2.5" /><circle cx="12" cy="12" r="2.5" fill={TM.swim} /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke={TM.swim} strokeWidth="2.5" strokeLinecap="round" /></svg>
+            </button>
+            {(!pts || !pts.length) && <div style={{ position: "absolute", inset: 0, zIndex: 400, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: TM.inkMuted, background: "rgba(244,241,234,0.85)", pointerEvents: "none" }}>Finding GPS…</div>}
+          </div>
+        );
+      }
+
       function Challenge({ code, viewer, currentUser, userProfile, onBack, action, onPhotos, role }) {
         const [c, setC] = React.useState(undefined);
         // Hosts land on Setup, athletes on their own card, spectators on the standings.
@@ -4491,6 +4610,7 @@
         const [spin, setSpin] = React.useState(null);          // spin bike display photo, numbers to check
         const [spinAsk, setSpinAsk] = React.useState(null);    // a picture that wouldn't read: offer to add it as a spin ride
         const [run, setRun] = React.useState(null);            // phone GPS activity in progress
+        const [routeOpen, setRouteOpen] = React.useState(null); // a saved GPS workout whose route is shown full size
         const [watchTok, setWatchTok] = React.useState(null);  // this athlete's watch code for this challenge
         const [joinDiv, setJoinDiv] = React.useState(null);
         const [, setTick] = React.useState(0);
@@ -4721,16 +4841,24 @@
         }
         function startRun(sport) {
           if (!navigator.geolocation) { setMsg("This phone can't share its location."); return; }
-          const st = { m: 0, start: Date.now(), dist: makeTriDistance(), watch: null, acc: null, lastPush: 0, sport: sport || "run" };
+          const st = { m: 0, start: Date.now(), dist: makeTriDistance(), watch: null, acc: null, lastPush: 0, sport: sport || "run", pts: [] };
           try { navigator.wakeLock && navigator.wakeLock.request("screen").then(l => { st.lock = l; }).catch(() => {}); } catch (_) {}
           st.watch = navigator.geolocation.watchPosition(p => {
             const add = st.dist.add({ lat: p.coords.latitude, lng: p.coords.longitude, t: Date.now(), acc: p.coords.accuracy, spd: p.coords.speed });
             if (add > 0) st.m += add;
             st.acc = p.coords.accuracy;
-            setRun({ m: st.m, start: st.start, acc: st.acc, sport: st.sport });
+            // the route on the map: good fixes only, a point every 5 m or more
+            if (p.coords.accuracy == null || p.coords.accuracy <= TRI_GPS_MAX_ACC_M) {
+              const q = [p.coords.latitude, p.coords.longitude], lp = st.pts[st.pts.length - 1];
+              if (!lp || haversineM(lp[0], lp[1], q[0], q[1]) >= 5) {
+                st.pts.push(q);
+                if (st.pts.length > 6000) st.pts = st.pts.filter((_, i) => i % 2 === 0 || i === st.pts.length - 1);
+              }
+            }
+            setRun({ m: st.m, start: st.start, acc: st.acc, sport: st.sport, n: st.pts.length });
             if (Date.now() - st.lastPush > 15000) { st.lastPush = Date.now(); ref.child("entrants/" + currentUser.uid + "/live").set({ m: Math.round(st.m), t: firebase.database.ServerValue.TIMESTAMP }).catch(() => {}); }
           }, err => setMsg(err.code === 1 ? "Location is blocked — allow it for this site, then start again." : "GPS: " + err.message), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
-          runRef.current = st; setRun({ m: 0, start: st.start, acc: null, sport: st.sport }); setMsg("");
+          runRef.current = st; setRun({ m: 0, start: st.start, acc: null, sport: st.sport, n: 0 }); setMsg("");
         }
         async function stopRun(save) {
           const st = runRef.current; runRef.current = null;
@@ -4740,7 +4868,9 @@
           if (!save || !st) return;
           if (st.m < 50) { setMsg("Less than 50 m measured — nothing saved."); return; }
           if (Date.now() > c.endAt) { setMsg("The challenge ended during this activity — it can't be added."); return; }
-          try { await ref.child("entrants/" + currentUser.uid + "/entries").push({ m: Math.round(st.m), sport: goal ? st.sport : null, at: st.start, src: "gps", dur: Date.now() - st.start, added: Date.now() });
+          try { const er = ref.child("entrants/" + currentUser.uid + "/entries").push();
+                await er.set({ m: Math.round(st.m), sport: goal ? st.sport : null, at: st.start, src: "gps", dur: Date.now() - st.start, added: Date.now() });
+                chRouteSave(code, er.key, st.pts, st.sport);
                 setMsg(`✓ Saved ${chFmt(st.m, unit)}`); }
           catch (e) { setMsg("Couldn't save: " + e.message); }
         }
@@ -4980,6 +5110,9 @@
             {run && (
               <div style={{ ...rowStyle(run.sport === "bike" ? TM.bike : TM.run), marginTop: 14, textAlign: "center" }}>
                 <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2 }}>● RECORDING {run.sport === "bike" ? "RIDE" : "RUN"}</div>
+                <div style={{ margin: "10px 0 6px", textAlign: "left" }}>
+                  <RouteMap pts={runRef.current ? runRef.current.pts : []} n={run.n} live acc={run.acc} colour={run.sport === "bike" ? TM.bike : TM.run} />
+                </div>
                 <div style={{ fontSize: 54, fontWeight: 900, lineHeight: 1.1 }}>{chDist(run.m, unit).toFixed(2)}<span style={{ fontSize: 22 }}> {unit}</span></div>
                 <div style={{ fontSize: 22, fontWeight: 800 }}>{chDur(now - run.start)}</div>
                 <div style={TM_CAPTION}>{run.acc != null ? `GPS ±${Math.round(run.acc)} m` : "Finding GPS…"} · keep this screen open</div>
@@ -5082,17 +5215,34 @@
             {(me.entries.length > 0 || me.pending.length > 0) && (
               <div style={{ marginTop: 16 }}>
                 <div style={{ ...TM_LABEL, letterSpacing: 1.2 }}>MY WORKOUTS</div>
-                {[...me.entries, ...me.pending].sort((a, b) => b.at - a.at).map(x => (
+                {[...me.entries, ...me.pending].sort((a, b) => b.at - a.at).map(x => { const rt = x.src === "gps" ? chRouteLoad(code, x.id) : null; return (
                   <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `2px solid ${TM.line}`, opacity: x.pend ? 0.6 : 1 }}>
-                    <span className="tm-chicon" title={(CH_KIND[x.sport] || CH_KIND.run).label} style={{ background: (CH_KIND[x.sport] || CH_KIND.run).colour }}><LineIcon name={CH_KIND[x.sport] ? x.sport : "run"} size={20} /></span>
-                    <div style={{ flex: 1 }}>
+                    {rt ? <button onClick={() => setRouteOpen({ x, rt })} aria-label="Open this route on a map" style={{ border: "none", padding: 0, background: "none", cursor: "pointer", display: "flex" }}>
+                            <RouteThumb pts={rt.pts} colour={(CH_KIND[x.sport || rt.s] || CH_KIND.run).colour} size={64} /></button>
+                        : <span className="tm-chicon" title={(CH_KIND[x.sport] || CH_KIND.run).label} style={{ background: (CH_KIND[x.sport] || CH_KIND.run).colour }}><LineIcon name={CH_KIND[x.sport] ? x.sport : "run"} size={20} /></span>}
+                    <div style={{ flex: 1, cursor: rt ? "pointer" : "default" }} onClick={rt ? () => setRouteOpen({ x, rt }) : undefined}>
                       <div style={{ fontWeight: 800 }}>{goal ? CH_KIND[x.sport].label + " · " : ""}{chFmt(x.m, unit)}{goal && x.sport === "swim" ? ` (${Math.round(x.m / 0.9144)} yd)` : ""}{x.dur ? ` · ${chDur(x.dur)}` : ""}</div>
                       <div style={TM_CAPTION}>{chDay(x.at)} · {chSrcText(x)}{x.pend ? " · waiting for the host" : chProved(x) ? " · ✓" : ""}</div>
                     </div>
-                    {phase === "on" && <button onClick={() => { if (confirm("Remove this activity?")) ref.child(`entrants/${currentUser.uid}/entries/${x.id}`).remove().catch(e => setMsg(e.message)); }}
+                    {phase === "on" && <button onClick={() => { if (confirm("Remove this activity?")) ref.child(`entrants/${currentUser.uid}/entries/${x.id}`).remove().then(() => chRouteDrop(code, x.id)).catch(e => setMsg(e.message)); }}
                       style={{ ...btnStyle(TM.live, true), minHeight: 40, padding: "0 12px", fontSize: 14 }}>Remove</button>}
                   </div>
-                ))}
+                ); })}
+              </div>
+            )}
+            {routeOpen && (
+              <div role="dialog" aria-label="Your route" style={{ position: "fixed", inset: 0, zIndex: 3000, background: TM.paper, display: "flex", flexDirection: "column", padding: "max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                  <span className="tm-chicon" style={{ background: (CH_KIND[routeOpen.x.sport || routeOpen.rt.s] || CH_KIND.run).colour }}><LineIcon name={CH_KIND[routeOpen.x.sport || routeOpen.rt.s] ? (routeOpen.x.sport || routeOpen.rt.s) : "run"} size={20} /></span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 20, fontWeight: 900 }}>{(CH_KIND[routeOpen.x.sport || routeOpen.rt.s] || CH_KIND.run).label} · {chFmt(routeOpen.x.m, unit)}</div>
+                    <div style={TM_CAPTION}>{chDay(routeOpen.x.at)}{routeOpen.x.dur ? " · " + chDur(routeOpen.x.dur) : ""} · only on this phone</div>
+                  </div>
+                  <button onClick={() => setRouteOpen(null)} style={{ ...btnStyle(TM.ink, true), minHeight: 48, padding: "0 16px" }}>✕ Close</button>
+                </div>
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <RouteMap pts={routeOpen.rt.pts} n={routeOpen.rt.pts.length} colour={(CH_KIND[routeOpen.x.sport || routeOpen.rt.s] || CH_KIND.run).colour} height="100%" />
+                </div>
               </div>
             )}
             {(CH_WATCH_IN_STORE || watchTok) && <div style={{ ...rowStyle(), marginTop: 16 }}>

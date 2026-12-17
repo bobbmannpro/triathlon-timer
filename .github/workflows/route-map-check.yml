@@ -1,0 +1,45 @@
+name: Route map check
+# Draws the challenge route map from index.html's own code in a headless browser
+# (no Firebase, no sign-in) and puts the screenshots on the commit's checks.
+on:
+  push:
+    paths: ['index.html', 'tools/route-map-check/**', '.github/workflows/route-map-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: write
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build the test page and take screenshots
+        continue-on-error: true
+        run: |
+          set -x
+          mkdir -p "$RUNNER_TEMP/shots"
+          node tools/route-map-check/make.mjs
+          cd tools/route-map-check
+          npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          (python3 -m http.server 8123 >/dev/null 2>&1 &) ; sleep 1
+          node shoot.mjs "$RUNNER_TEMP/shots" 2>&1 | tee "$RUNNER_TEMP/shots/log.txt"
+      - name: Put the screenshots on the commit
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          SHOTS: ${{ runner.temp }}/shots
+        with:
+          script: |
+            const fs = require('fs'); const d = process.env.SHOTS;
+            const make = (name, title, summary, text) => github.rest.checks.create({
+              owner: context.repo.owner, repo: context.repo.repo, name, head_sha: context.sha,
+              status: 'completed', conclusion: 'neutral', output: text ? { title, summary, text } : { title, summary } });
+            const log = fs.existsSync(`${d}/log.txt`) ? fs.readFileSync(`${d}/log.txt`, 'utf8') : '(no log)';
+            await make('route-map: log', 'Route map check log', 'Last lines', log.slice(-60000));
+            if (fs.existsSync(d)) for (const f of fs.readdirSync(d).filter(f => f.endsWith('.jpg'))) {
+              const b64 = fs.readFileSync(`${d}/${f}`).toString('base64');
+              await make(`route-map: shot ${f}`, f, b64.length < 64000 ? 'Screenshot (base64 JPEG)' : `too big: ${b64.length}`, b64.length < 64000 ? b64 : undefined);
+            }
