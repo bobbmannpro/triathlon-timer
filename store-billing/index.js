@@ -207,4 +207,25 @@ exports.appleNotify = onRequest({ region: "us-central1" }, async (req, res) => {
   }
 });
 
+// 2026-12-17 Admin page: every account that has signed up, for the owners only.
+// Anonymous accounts are counted but not listed.
+const OWNER_UIDS = ["nfH10ASvHbZkazkXMkEIoo8IbGY2", "yomrf3PDWoRGMsAZJudT7Y4LuYE3"];
+exports.adminUsers = onCall({ region: "us-central1" }, async req => {
+  if (!req.auth || !OWNER_UIDS.includes(req.auth.uid)) throw new HttpsError("permission-denied", "Owners only.");
+  const users = []; let anonymous = 0; let token;
+  do {
+    const page = await admin.auth().listUsers(1000, token);
+    for (const u of page.users) {
+      if (!u.providerData.length) { anonymous++; continue; }
+      users.push({ uid: u.uid, email: u.email || "", name: u.displayName || "",
+        providers: u.providerData.map(p => p.providerId),
+        created: Date.parse(u.metadata.creationTime) || null,
+        lastSignIn: Date.parse(u.metadata.lastSignInTime) || null,
+        disabled: !!u.disabled });
+    }
+    token = page.pageToken;
+  } while (token && users.length < 20000);
+  return { users, anonymous };
+});
+
 exports._test = { accountHash, accountUuid };
