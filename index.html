@@ -7641,9 +7641,18 @@
           return unsub;
         }, []);
 
+        // Password managers (Google Password Manager, iCloud Keychain): the sign-in boxes are
+        // labeled username / current-password / new-password, and after a good email sign-in
+        // the browser is told directly so it offers to save the login (Chrome on Android and computers).
+        function rememberLogin(email, password) {
+          try {
+            if (email && password && window.PasswordCredential && navigator.credentials && navigator.credentials.store)
+              navigator.credentials.store(new window.PasswordCredential({ id: email, password, name: email })).catch(() => {});
+          } catch (_) {}
+        }
         async function authSignIn() {
           setAuthError(""); setAuthWorking(true);
-          try { await auth.signInWithEmailAndPassword(authEmail, authPassword); }
+          try { await auth.signInWithEmailAndPassword(authEmail, authPassword); rememberLogin(authEmail, authPassword); }
           catch(e) { setAuthError(friendlyAuthError(e.code)); }
           setAuthWorking(false);
         }
@@ -7654,6 +7663,7 @@
           try {
             const displayName = `${authFirstName.trim()} ${authLastName.trim()}`;
             const cred = await auth.createUserWithEmailAndPassword(authEmail, authPassword);
+            rememberLogin(authEmail, authPassword);
             await cred.user.updateProfile({ displayName });
             // Confirms the address is really theirs (results, photo codes and resets go there).
             cred.user.sendEmailVerification().catch(() => {});
@@ -13502,9 +13512,9 @@ Start a new race anyway?`)) return;
                     </div>}
                   </>)}
                   {field("au-email", "Email",
-                    <input id="au-email" type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} autoComplete="email" style={inp} />)}
+                    <input id="au-email" name="email" type="email" inputMode="email" autoCapitalize="none" spellCheck={false} value={authEmail} onChange={e => setAuthEmail(e.target.value)} autoComplete="username" style={inp} />)}
                   {field("au-pass", "Password",
-                    <input id="au-pass" type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}
+                    <input id="au-pass" name="password" type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}
                       autoComplete={authMode === "login" ? "current-password" : "new-password"} style={inp} />)}
                   {authError && (
                     <div role="alert" style={{ fontSize: 16, fontWeight: 600, color: TM.ink, background: TM.bgAlt,
@@ -16298,13 +16308,15 @@ Start a new race anyway?`)) return;
                   <div style={{ background: "#E9E5DA", border: "2px solid #D3DAE0", borderRadius: 8, padding: "18px 16px", marginBottom: 14 }}>
                     <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#4F5F6E", marginBottom: 12 }}>Change Password</div>
                     <div style={{ display: "flex", gap: 8 }}>
-                      <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password"
+                      <input type="email" name="username" autoComplete="username" value={(currentUser && currentUser.email) || ""} readOnly tabIndex={-1} aria-hidden="true" style={{ display: "none" }} />
+                      <input type="password" name="new-password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password"
                         style={{ flex: 1, background: "#FFFFFF", border: "2px solid #D3DAE0", borderRadius: 6, padding: "9px 12px", color: "#0B1F33", fontSize: 14, outline: "none" }} />
                       <button onClick={async () => {
                         if (!newPassword || newPassword.length < 6) { setPwMsg("Password must be at least 6 characters."); return; }
                         setPwSaving(true); setPwMsg("");
                         try {
                           await currentUser.updatePassword(newPassword);
+                          rememberLogin(currentUser.email, newPassword);
                           setPwMsg("Password updated successfully.");
                           setNewPassword("");
                         } catch(e) {
