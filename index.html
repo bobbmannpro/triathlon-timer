@@ -14040,7 +14040,19 @@ Start a new race anyway?`)) return;
                     <button onClick={() => setWhenEdit(whenEdit && whenEdit.key === r.key ? null : { key: r.key, date: r.when.date || "", time: r.when.time || "", lead: r.when.lead })}
                       aria-expanded={!!(whenEdit && whenEdit.key === r.key)}
                       style={{ ...chipBtn, color: r.startsAt ? TM.ink : TM.swim, borderColor: r.startsAt ? TM.ink : TM.swim }}>📅 {r.startsAt ? eventWhenLabel(r.startsAt) : "Set date & time"}</button>
-                    <button onClick={() => r.setPast(!r.isPast)} style={chipBtn}>{r.isPast ? "↩ Back to in the works" : "Move to past"}</button>
+                    {(() => {
+                      // Move to past waits until the date is up: a challenge's last day is
+                      // over, or a race's start time has come. No date set: always open.
+                      // Back to in the works never waits.
+                      const upAt = r.endsAt || r.startsAt || null;
+                      const locked = !r.isPast && upAt != null && Date.now() < upAt;
+                      const md = ms => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                      const wait = !locked ? "" : r.endsAt ? "after " + md(r.endsAt) : "on " + md(r.startsAt);
+                      return <button onClick={() => { if (!locked) r.setPast(!r.isPast); }} disabled={locked} aria-disabled={locked}
+                        title={locked ? "You can move this to past once its date is up" : undefined}
+                        style={locked ? { ...chipBtn, opacity: 0.45, cursor: "not-allowed", borderStyle: "dashed" } : chipBtn}>
+                        {r.isPast ? "↩ Back to in the works" : locked ? "Move to past " + wait : "Move to past"}</button>;
+                    })()}
                   </div>
                   {whenEdit && whenEdit.key === r.key && (
                     <div style={{ ...rowStyle(TM.swim), marginTop: 8 }}>
