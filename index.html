@@ -2247,7 +2247,9 @@
         if (!s) return null;
         if (/swim/.test(s)) return "swim";
         if (/bik|cycl|ride|spin|peloton|zwift/.test(s)) return "bike";
-        if (/run|jog|walk|hik|treadmill|elliptical/.test(s)) return "run";
+        if (/run|jog|treadmill/.test(s)) return "run";
+        // walks and hikes are their own kind: a goal challenge leaves them out
+        if (/walk|hik|elliptical/.test(s)) return "walk";
         return null;
       }
       const FIT_SPORT = { 0: "", 1: "running", 2: "cycling", 5: "swimming", 11: "walking", 17: "hiking", 18: "multisport", 25: "triathlon" };
@@ -4155,7 +4157,10 @@
           if (cl.length) dur = Math.max(...cl) * 1000;
         }
         // the day
-        let at = null; const today = new Date(now); today.setHours(12, 0, 0, 0);
+        // "Today" / "Yesterday" / a weekday mean the day the screenshot was taken, not the
+        // day it's added: someone who adds a week of screenshots at once keeps each day.
+        const shotAt = fileAt && fileAt <= now + 60000 && now - fileAt < 60 * 86400000 ? fileAt : now;
+        let at = null; const today = new Date(shotAt); today.setHours(12, 0, 0, 0);
         if (/\btoday\b/i.test(t)) at = today.getTime();
         else if (/\byesterday\b/i.test(t)) at = today.getTime() - 86400000;
         else {
@@ -4266,6 +4271,14 @@
       function chFmt(m, unit) { const v = chDist(m, unit); return (v >= 100 ? v.toFixed(1) : v.toFixed(2)) + " " + (unit === "km" ? "km" : "mi"); }
       function chDur(ms) { if (!ms) return ""; const s = Math.round(ms / 1000); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); }
       function chDay(t) { return t ? new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""; }
+      // A challenge's first and last day as the host set them ("2027-01-31"), the same
+      // calendar day for everyone: the stored start/end moments are the host's midnight,
+      // which reads as Dec 31 or Feb 1 in other time zones.
+      // Before the first day, by the athlete's own calendar: a 12:30 AM Jan 1 workout on
+      // the East Coast is still Jan 1, though it's before the host's (Central) midnight.
+      // The database allows a day of slack before the start for exactly this.
+      function chBefore(c, at) { return c.startDate ? new Date(at).toLocaleDateString("en-CA") < c.startDate || at < c.startAt - 86400000 : at < c.startAt; }
+      function chDayD(d, t) { return d ? new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }) : chDay(t); }
       // The real moment in the viewer's own time zone — the host's midnight isn't theirs.
       function chWhen(t) { return t ? new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
       function chOrd(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
@@ -4310,7 +4323,7 @@
           return row;
         });
         if (goal) {
-          rows.sort((a, b) => (b.finished - a.finished) || (a.finished ? (a.finishedAt || 0) - (b.finishedAt || 0) : b.pct - a.pct) || a.at - b.at);
+          rows.sort((a, b) => (b.finished - a.finished) || (a.finished ? ((a.finishedOn || 0) - (b.finishedOn || 0)) || ((a.finishedAt || 0) - (b.finishedAt || 0)) : b.pct - a.pct) || a.at - b.at);   // by the day the last workout was done, as on the certificate
           let n = 0; rows.forEach(r => { r.place = r.finished ? ++n : null; });
           return rows;
         }
@@ -4345,7 +4358,7 @@
         const list = [...row.entries].sort((a, b) => a.at - b.at);
         const tr = list.map((x, i) => `<tr><td>${i + 1}</td><td>${escHtml(new Date(x.at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}</td>${goal ? `<td>${escHtml(CH_KIND[x.sport] ? CH_KIND[x.sport].label : "")}</td>` : ""}<td class="n">${escHtml(chFmt(x.m, unit))}</td><td class="n">${escHtml(x.dur ? chDur(x.dur) : "")}</td><td>${escHtml(chSrcText(x))}</td></tr>`).join("");
         const totals = goal ? sports.map(sp => `<div class="t"><b>${escHtml(CH_KIND[sp].label)}</b><span>${escHtml(chFmt(row.bySport[sp] || 0, unit))}</span></div>`).join("") : `<div class="t"><b>Total</b><span>${escHtml(chFmt(row.total, unit))}</span></div>`;
-        const line = [row.finished && f.days ? `Completed in ${f.days} ${f.days === 1 ? "day" : "days"} (${chDay(c.startAt)} – ${chDay(f.on)})` : "", `${f.count} ${f.count === 1 ? "workout" : "workouts"}`, f.time ? f.time + " of moving time" : ""].filter(Boolean).join(" · ");
+        const line = [row.finished && f.days ? `Completed in ${f.days} ${f.days === 1 ? "day" : "days"} (${chDayD(c.startDate, c.startAt)} – ${chDay(f.on)})` : "", `${f.count} ${f.count === 1 ? "workout" : "workouts"}`, f.time ? f.time + " of moving time" : ""].filter(Boolean).join(" · ");
         return `<div class="sheet"><h1>${escHtml(c.name || "Challenge")}</h1><h2>${escHtml(row.name)} · Bib #${escHtml(row.bib)}${row.division && goal ? " · " + escHtml(row.division.name) : ""}</h2><p>${escHtml(line)}</p><div class="ts">${totals}</div><table><thead><tr><th>#</th><th>Day</th>${goal ? "<th>Sport</th>" : ""}<th class="n">Distance</th><th class="n">Time</th><th>From</th></tr></thead><tbody>${tr}</tbody></table><p class="f">timeathon.com</p></div>`;
       }
       const CH_RESULTS_CSS = `body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}.sheet{max-width:760px;margin:0 auto;padding:24px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px;font-weight:700}p{margin:6px 0 12px;font-size:14px}.ts{display:flex;gap:10px;margin:0 0 14px}.t{flex:1;border:2px solid #111;border-radius:6px;padding:8px 10px}.t b{display:block;font-size:12px;letter-spacing:1px;text-transform:uppercase}.t span{font-size:20px;font-weight:800}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ccc}th{border-bottom:2px solid #111;font-size:12px;letter-spacing:.8px;text-transform:uppercase}.n{text-align:right}.f{color:#666;font-size:12px;margin-top:16px}`;
@@ -4380,7 +4393,7 @@
         g.font = F(800, 64); let nm = me.name || ""; px = 64; while (px > 30 && g.measureText(nm).width > W - 200) { px -= 4; g.font = F(800, px); } g.fillText(nm, W / 2, 830);
         g.fillStyle = TM.inkMuted; g.font = F(700, 38);
         const sub = me.division && me.division.name ? me.division.name.toUpperCase() : "TIMEATHON CHALLENGE";
-        g.fillText(`${chDay(c.startAt)} – ${chDay(c.endAt)}  ·  ${sub}`, W / 2, 920);
+        g.fillText(`${chDayD(c.startDate, c.startAt)} – ${chDayD(c.endDate, c.endAt)}  ·  ${sub}`, W / 2, 920);
         g.fillStyle = "#DDD9D0"; [[60, 250], [W - 60, 250], [60, H - 60], [W - 60, H - 60]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 18, 0, 7); g.fill(); });
         return new Promise(r => cv.toBlob(r, "image/png"));
       }
@@ -4403,12 +4416,12 @@
           marks.forEach((im, i) => { const hh = Math.min(h, ws[i] * im.height / im.width); g.drawImage(im, x, 70 + (h - hh) / 2, ws[i], hh); x += ws[i] + gap; });
         } catch (_) {}
         center((c.name || "Challenge").toUpperCase(), 250, 800, 40, TM.inkMuted);
-        center(`${chDay(c.startAt)} – ${chDay(c.endAt)}, ${new Date(c.endAt || Date.now()).getFullYear()}`, 300, 700, 30, TM.warn);
+        center(`${chDayD(c.startDate, c.startAt)} – ${chDayD(c.endDate, c.endAt)}, ${new Date(c.endAt || Date.now()).getFullYear()}`, 300, 700, 30, TM.warn);
         if (chIsGoal(c)) {
           center(((row.division && row.division.name) || "Challenge").toUpperCase() + " · FINISHER", 410, 900, 50, TM.ink);
           center(row.name, 560, 900, 120, TM.ink);
           const ff = chFinishFacts(c, row);
-          center(ff.days ? `COMPLETED IN ${ff.days} ${ff.days === 1 ? "DAY" : "DAYS"}  ·  ${chDay(c.startAt)} – ${chDay(ff.on)}` : `Bib #${row.bib}`, 625, 800, 34, TM.warn);
+          center(ff.days ? `COMPLETED IN ${ff.days} ${ff.days === 1 ? "DAY" : "DAYS"}  ·  ${chDayD(c.startDate, c.startAt)} – ${chDay(ff.on)}` : `Bib #${row.bib}`, 625, 800, 34, TM.warn);
           const sp = chSportsOf(c);
           sp.forEach((s, i) => {
             const x = W / 2 + (i - (sp.length - 1) / 2) * 420;
@@ -4442,7 +4455,7 @@
         const sp = chSportsOf(c);
         sp.forEach((s, i) => { const x = S / 2 + (i - (sp.length - 1) / 2) * 190; g.textAlign = "center"; g.fillStyle = "#FFFFFF"; g.font = F(900, 46);
           g.fillText(chDist(row.bySport[s], c.unit).toFixed(1), x, 560); g.fillStyle = "#A3ADB6"; g.font = F(800, 24); g.fillText(CH_KIND[s].label.toUpperCase(), x, 595); });
-        fit(new Date(c.endAt || Date.now()).toLocaleDateString(undefined, { month: "long", year: "numeric" }).toUpperCase(), 690, 800, 36, "#D49A2E");
+        fit((c.endDate ? new Date(c.endDate + "T12:00:00Z").toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" }) : new Date(c.endAt || Date.now()).toLocaleDateString(undefined, { month: "long", year: "numeric" })).toUpperCase(), 690, 800, 36, "#D49A2E");
         fit(row.name, 900, 900, 72, "#FFFFFF");
         fit("timeathon.com", 1010, 700, 30, "#A3ADB6");
         return new Promise(r => cv.toBlob(r, "image/png"));
@@ -4705,9 +4718,9 @@
         const countdown = t => { const s = Math.max(0, Math.round((t - now) / 1000)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
           return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; };
         const phaseLine = phase === "unset" ? "Dates not set yet"
-          : phase === "before" ? `Starts ${chDay(c.startAt)} · in ${countdown(c.startAt)}`
+          : phase === "before" ? `Starts ${chDayD(c.startDate, c.startAt)} · in ${countdown(c.startAt)}`
           : phase === "on" ? `● On now · ends ${chWhen(c.endAt)} · ${countdown(c.endAt)} left`
-          : `Finished ${chDay(c.endAt)}`;
+          : `Finished ${chDayD(c.endDate, c.endAt)}`;
         const goalsLine = d => sports.filter(s => +(d.goals || {})[s] > 0).map(s => `${CH_KIND[s].label} ${d.goals[s]}`).join(" · ") + " " + (unit === "km" ? "km" : "mi");
 
         async function signUp(f) {
@@ -4735,23 +4748,29 @@
           // can't use that has a bike display's words on it.
           const spinOK = shot && goal && sports.includes("bike");
           setSpinAsk(null);
-          if (spinOK) { const taken = await chPhotoTakenAt(file).catch(() => null); if (taken) return spinPhoto(file, practice, taken); }
+          // A camera photo is read like a screenshot first (a photo of a watch, a treadmill or
+          // a saved screenshot can carry a camera time too); only a photo the reader can't
+          // use goes on as a spin bike display.
+          const taken = spinOK ? await chPhotoTakenAt(file).catch(() => null) : null;
           setMsg(shot ? "Reading your screenshot… (the first time takes a few seconds)" : "Reading " + file.name + "…");
           let res;
           try { res = shot ? await chReadShot(file) : parseActivityFile(file.name, await file.arrayBuffer()); }
           catch (er) { setMsg("Couldn't read that " + (shot ? "screenshot" : "file") + ": " + er.message); return; }
+          if (res.error && taken) return spinPhoto(file, practice, taken, res);
           if (res.error && spinOK && /keiser|schwinn|\btrip\b|\bspin|\brpm\b|watts?\b|resistance|\bkcal\b|\bdist\b/i.test(res.text || "") && !/\brun(ning)?\b|treadmill|\bswim/i.test(res.text || "")) return spinPhoto(file, practice, null, res);
           if (res.error) { setMsg(res.error); if (spinOK) setSpinAsk({ file, practice, read: res }); return; }
-          if (practice) { const w = res.workouts[0]; setMsg("✓ Read it: " + (CH_KIND[w.sport] ? CH_KIND[w.sport].label.toLowerCase() : w.sport) + ", " + chFmt(w.m, unit) + ", " + chDur(w.dur) + " (" + w.pace + "), " + chWhen(w.at) + ". That was a practice, so nothing is saved. From " + chDay(c.startAt) + " it counts."); return; }
+          if (practice) { const w = res.workouts[0]; setMsg("✓ Read it: " + (CH_KIND[w.sport] ? CH_KIND[w.sport].label.toLowerCase() : w.sport) + ", " + chFmt(w.m, unit) + ", " + chDur(w.dur) + " (" + w.pace + "), " + chWhen(w.at) + ". That was a practice, so nothing is saved. From " + chDayD(c.startDate, c.startAt) + " it counts."); return; }
           const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
           if (res.hash && mine.some(x => x.fh === res.hash)) { setMsg(shot ? "You've added that screenshot already." : "You've added that exact file already."); return; }
           const found = res.workouts.map((w, i) => {
             const at = Math.min(w.at || Date.now(), Date.now());
             // the same workout exported from two apps: same start, same distance
             const twice = mine.some(x => Math.abs((x.at || 0) - at) < 120000 && Math.abs((x.m || 0) - w.m) < 50);
-            return { ...w, key: i, at, sport: w.sport || (goal ? "" : "run"), use: !twice, twice,
-                     bad: hostTest ? (w.m > 200000 ? "one activity can't be over 200 km" : "")
-                        : at < c.startAt ? "it's from before the challenge started"
+            const walk = w.sport === "walk";
+            return { ...w, key: i, at, sport: walk ? (goal ? "" : "run") : (w.sport || (goal ? "" : "run")), use: !twice && !(goal && walk), twice,
+                     bad: goal && walk ? "walks, hikes and elliptical sessions don't count, only runs, rides and swims"
+                        : hostTest ? (w.m > 200000 ? "one activity can't be over 200 km" : "")
+                        : chBefore(c, at) ? "it's from before the challenge started"
                         : at > c.endAt ? "it's after the challenge ended"
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
           });
@@ -4763,7 +4782,7 @@
         async function spinPhoto(file, practice, taken, read) {
           if (!file) return;
           setSpinAsk(null);
-          if (practice) { setMsg("✓ That's a photo of a spin bike display. From " + chDay(c.startAt) + " you'll check the distance and time read off it, then add the ride. That was a practice, so nothing is saved."); return; }
+          if (practice) { setMsg("✓ That's a photo of a spin bike display. From " + chDayD(c.startDate, c.startAt) + " you'll check the distance and time read off it, then add the ride. That was a practice, so nothing is saved."); return; }
           setMsg("Reading the display…");
           let thumb = null, dist = "", time = "", fh = null;
           try {
@@ -4794,7 +4813,7 @@
           if (!dur) { setMsg("Enter the ride's time as minutes:seconds (like 45:10) or hours:minutes:seconds."); return; }
           const m = Math.round(d * (spin.unit === "km" ? 1000 : 1609.344)), mph = (m / 1609.344) / (dur / 3600000);
           if (mph > 40) { setMsg(`That works out to ${mph.toFixed(1)} mph — check the distance and time.`); return; }
-          if (!hostTest && (spin.at < c.startAt || spin.at > c.endAt)) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDay(c.startAt)} to ${chDay(c.endAt)} count.`); return; }
+          if (!hostTest && (chBefore(c, spin.at) || spin.at > c.endAt)) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDayD(c.startDate, c.startAt)} to ${chDayD(c.endDate, c.endAt)} count.`); return; }
           try {
             await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? "bike" : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, exif: spin.exif || null, added: Date.now() });
             setSpin(null); setMsg("✓ Added a " + chFmt(m, unit) + " spin ride");
@@ -4829,7 +4848,7 @@
           const m = Math.round(v * (du === "yd" ? 0.9144 : du === "m" ? 1 : du === "km" ? 1000 : 1609.344));
           let at = e.date ? new Date(e.date + "T12:00:00").getTime() : Date.now();
           if (at > Date.now()) at = Date.now();
-          if (at < c.startAt || at > c.endAt) { setMsg(`Activities must be between ${chDay(c.startAt)} and ${chDay(c.endAt)}.`); return; }
+          if (chBefore(c, at) || at > c.endAt) { setMsg(`Activities must be between ${chDayD(c.startDate, c.startAt)} and ${chDayD(c.endDate, c.endAt)}.`); return; }
           const parts = String(e.time || "").split(":").map(Number).filter(x => !isNaN(x));
           const dur = parts.length ? parts.reduce((s, x) => s * 60 + x, 0) * 1000 * (parts.length === 1 ? 60 : 1) : null;
           const pend = chFileOnly(c) || null;
@@ -4920,7 +4939,7 @@
                     <span className="tm-bibno" aria-label={"Bib " + r.bib}>{r.bib}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 17, fontWeight: 800, overflowWrap: "anywhere" }}>{r.name}</div>
-                      <div style={TM_CAPTION}>{r.division && r.division.name}{r.finished && r.finishedAt ? ` · finished ${chDay(r.finishedAt)}` : ""}{r.live ? " · ● out now" : ""}</div>
+                      <div style={TM_CAPTION}>{r.division && r.division.name}{r.finished && (r.finishedOn || r.finishedAt) ? ` · finished ${chDay(r.finishedOn || r.finishedAt)}` : ""}{r.live ? " · ● out now" : ""}</div>
                     </div>
                     {r.finished
                       ? <div style={{ background: TM.run, color: "#FFFFFF", fontFamily: "var(--tm-font)", fontSize: 14, fontWeight: 900, letterSpacing: 0.8, padding: "5px 10px", borderRadius: 4, whiteSpace: "nowrap" }}>✓ FINISHER</div>
@@ -4958,7 +4977,7 @@
           return (
             <div style={rowStyle(TM.warn)}>
               <div style={{ fontSize: 20, fontWeight: 900 }}>Join {c.name || "the challenge"}</div>
-              <div style={TM_CAPTION}>{chDay(c.startAt)} – {chDay(c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
+              <div style={TM_CAPTION}>{chDayD(c.startDate, c.startAt)} – {chDayD(c.endDate, c.endAt)} · {goal ? "finish your distances at your own pace — indoors or out, in as many sessions as you like" : `${(CH_SPORTS.find(s => s[0] === c.sport) || CH_SPORTS[0])[1]} · most ${unit === "km" ? "kilometres" : "miles"} wins`}</div>
               {chFileOnly(c) && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 6 }}><LineIcon name="camera" inline />After each workout, add a screenshot of it from any app — Strava, Garmin Connect, Apple Fitness, Coros and so on — showing the sport, distance, time, pace and date. Nothing typed in counts.</div>}
               {c.regLink && <a href={c.regLink} target="_blank" rel="noopener" style={{ display: "block", ...btnStyle(TM.ink, true), textAlign: "center", textDecoration: "none", marginTop: 10, lineHeight: "40px" }}>1 · Register & pay ↗</a>}
               {canJoin ? (
@@ -4988,7 +5007,7 @@
                     <ul style={{ margin: "6px 0 0", paddingLeft: 20, lineHeight: 1.5 }}>
                       <li>Everyone in {c.name || "this challenge"} can see your name, bib number, {goal ? "division, and how far along you are in each sport" : "total distance"} — and whether you've finished.</li>
                       <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a workout screenshot or file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
-                      <li>Activities count only between {chDay(c.startAt)} and {chDay(c.endAt)}. The host can remove anything that doesn't belong.</li>
+                      <li>Activities count only between {chDayD(c.startDate, c.startAt)} and {chDayD(c.endDate, c.endAt)}. The host can remove anything that doesn't belong.</li>
                       <li>When you finish, your certificate and a sheet of your results {CH_EMAIL_LIVE ? "are sent to the email on your account" : "are ready to download here"}.</li>
                       <li>You can leave at any time: the host removes you, or you delete your account in Profile. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</li>
                     </ul>
@@ -5126,7 +5145,7 @@
             {spin && (
               <div style={{ ...rowStyle(TM.bike), marginTop: 14 }}>
                 <div style={{ fontSize: 18, fontWeight: 900 }}><LineIcon name="bike" inline />Spin bike ride</div>
-                <div style={TM_CAPTION}>Photo taken <b>{chWhen(spin.at)}</b>{spin.exif ? " (from the photo itself)" : ""}. Only photos taken between {chDay(c.startAt)} and {chDay(c.endAt)} count. Check the numbers match your display.</div>
+                <div style={TM_CAPTION}>Photo taken <b>{chWhen(spin.at)}</b>{spin.exif ? " (from the photo itself)" : ""}. Only photos taken between {chDayD(c.startDate, c.startAt)} and {chDayD(c.endDate, c.endAt)} count. Check the numbers match your display.</div>
                 <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "flex-start" }}>
                   {spin.thumb && <img src={spin.thumb} alt="Your display" style={{ width: 110, borderRadius: 6, border: `1px solid ${TM.line}` }} />}
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -5402,7 +5421,7 @@
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <a href={(() => {
                   const join = "https://timeathon.com/?challenge=" + code, walk = CH_WALKTHROUGH[code];
-                  const dates = c.startAt && c.endAt ? `${chDay(c.startAt)} – ${chDay(c.endAt)}` : "";
+                  const dates = c.startAt && c.endAt ? `${chDayD(c.startDate, c.startAt)} – ${chDayD(c.endDate, c.endAt)}` : "";
                   const subject = `Join ${c.name || "my challenge"}${dates ? ", " + dates : ""}`;
                   const body = `Join ${c.name || "my challenge"} on Timeathon${dates ? ", " + dates : ""}.\n\n`
                     + (walk ? `See how it works, step by step, with pictures:\n${walk}\n\n` : "")
@@ -5457,8 +5476,8 @@
                     const d = parseFloat(String(v.d.value).replace(",", ".")); if (!(d > 0)) { setMsg("Enter the distance."); return; }
                     const m = Math.round(d * ({ yd: 0.9144, m: 1, km: 1000, mi: 1609.344 })[v.u.value]);
                     const at = v.dt.value ? Math.min(new Date(v.dt.value + "T12:00:00").getTime(), Date.now()) : NaN;
-                    if (!(at >= c.startAt && at <= c.endAt)) { setMsg(`The date must be between ${chDay(c.startAt)} and ${chDay(c.endAt)}.`); return; }
-                    const p = String(v.t.value || "").split(":").map(Number).filter(x => !isNaN(x)); const dur = p.length ? p.reduce((s, x) => s * 60 + x, 0) * 1000 : null;
+                    if (!(at >= c.startAt && at <= c.endAt)) { setMsg(`The date must be between ${chDayD(c.startDate, c.startAt)} and ${chDayD(c.endDate, c.endAt)}.`); return; }
+                    const p = String(v.t.value || "").split(":").map(Number).filter(x => !isNaN(x)); const dur = p.length ? p.reduce((s, x) => s * 60 + x, 0) * 1000 * (p.length === 1 ? 60 : 1) : null;   // "45" is 45 minutes, as on the athlete's form
                     savingRef.current = true;
                     try { await ref.child(`entrants/${r.uid}/entries`).push({ m, sport: goal ? v.sp.value : null, at, dur, src: "host", by: currentUser.uid, added: Date.now() });
                       setMsg(`✓ Added ${chFmt(m, unit)} for ${r.name}`); ev.target.reset(); } catch (er) { setMsg("Couldn't save: " + er.message); } finally { savingRef.current = false; } }}
@@ -13147,7 +13166,7 @@
                           <div key={code} style={{ ...rowStyle(TM.warn) }}>
                             <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
                               <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2, color: TM.warn }}>MY CHALLENGE</span>
-                              <span style={TM_CAPTION}>{on ? `Day ${day} of ${days}` : over ? "Finished" : `Starts ${chDay(c.startAt)}`}</span>
+                              <span style={TM_CAPTION}>{on ? `Day ${day} of ${days}` : over ? "Finished" : `Starts ${chDayD(c.startDate, c.startAt)}`}</span>
                             </div>
                             <button onClick={() => openChallenge(code)} style={{ display: "block", width: "100%", background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: TM.ink }}>
                               <div style={{ fontSize: 20, fontWeight: 900 }}>{c.name || "Challenge"}</div>
