@@ -5631,6 +5631,8 @@
         const [authMode, setAuthMode] = useState("login");
         const [authEmail, setAuthEmail] = useState("");
         const [authPassword, setAuthPassword] = useState("");
+        const [authConfirm, setAuthConfirm] = useState("");
+        const [authConfirmChecked, setAuthConfirmChecked] = useState(false);
         const [authFirstName, setAuthFirstName] = useState("");
         const [authLastName, setAuthLastName] = useState("");
         const [authBirthday, setAuthBirthday] = useState("");
@@ -7872,11 +7874,18 @@
         async function authSignUp() {
           if (!authFirstName.trim() || !authLastName.trim()) { setAuthError("Please enter your first and last name."); return; }
           if (!authGender && !isSpectator) { setAuthError("Please select your gender."); return; }
+          // Both password boxes have to match, so a typo can't lock someone out of a new account.
+          if (authPassword !== authConfirm) {
+            setAuthError(""); setAuthConfirmChecked(true);
+            const box = document.getElementById("au-confirm"); if (box) box.focus();
+            return;
+          }
           setAuthError(""); setAuthWorking(true);
           try {
             const displayName = `${authFirstName.trim()} ${authLastName.trim()}`;
             const cred = await auth.createUserWithEmailAndPassword(authEmail, authPassword);
             rememberLogin(authEmail, authPassword);
+            setAuthConfirm(""); setAuthConfirmChecked(false);
             await cred.user.updateProfile({ displayName });
             // Confirms the address is really theirs (results, photo codes and resets go there).
             cred.user.sendEmailVerification().catch(() => {});
@@ -13676,6 +13685,10 @@ Start a new race anyway?`)) return;
           );
           const inp = { width: "100%", background: "#FFFFFF", border: `2px solid ${TM.line}`, borderRadius: 6,
                         padding: "10px 14px", color: TM.ink, outline: "none" };
+          // While the second password is still being typed correctly, stay quiet.
+          // The line under the box is always there, so nothing moves when it changes.
+          const pwMatch = !!authPassword && authConfirm === authPassword;
+          const pwMismatch = !pwMatch && (authConfirmChecked || !authPassword.startsWith(authConfirm));
           return (
             <div style={{ minHeight: "100vh", background: TM.bg, color: TM.ink }}>
               <div style={{ background: roleColour, color: "#FFFFFF", padding: "14px 16px 22px" }}>
@@ -13691,7 +13704,7 @@ Start a new race anyway?`)) return;
                 <div style={{ display: "flex", gap: 8, marginBottom: 22 }} role="tablist">
                   {[["login","Sign in"],["signup","Create account"]].map(([mode, label]) => (
                     <button key={mode} role="tab" aria-selected={authMode === mode}
-                      onClick={() => { setAuthMode(mode); setAuthError(""); }}
+                      onClick={() => { setAuthMode(mode); setAuthError(""); setAuthConfirm(""); setAuthConfirmChecked(false); }}
                       style={segStyle(authMode === mode)}>{label}</button>
                   ))}
                 </div>
@@ -13736,6 +13749,18 @@ Start a new race anyway?`)) return;
                   {field("au-pass", "Password",
                     <input id="au-pass" name="password" type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}
                       autoComplete={authMode === "login" ? "current-password" : "new-password"} style={inp} />)}
+                  {authMode === "signup" && field("au-confirm", "Confirm password", (<>
+                    <input id="au-confirm" name="confirm-password" type="password" value={authConfirm}
+                      onChange={e => { setAuthConfirm(e.target.value); setAuthConfirmChecked(false); }}
+                      onBlur={() => { if (authConfirm) setAuthConfirmChecked(true); }}
+                      autoComplete="new-password" aria-describedby="au-confirm-note" aria-invalid={pwMismatch}
+                      style={{ ...inp, borderColor: pwMismatch ? TM.live : pwMatch ? TM.swim : TM.line }} />
+                    <div id="au-confirm-note" aria-live="polite"
+                      style={{ marginTop: 6, fontSize: 15, lineHeight: "20px", fontWeight: 700, color: pwMismatch ? TM.live : pwMatch ? TM.ink : TM.inkMuted }}>
+                      {pwMismatch ? (authConfirm ? "✕ Passwords don't match" : "✕ Type your password again here")
+                        : pwMatch ? <><span style={{ color: TM.swim }}>✓</span> Passwords match</> : "Type the same password again"}
+                    </div>
+                  </>))}
                   {authError && (
                     <div role="alert" style={{ fontSize: 16, fontWeight: 600, color: TM.ink, background: TM.bgAlt,
                       borderLeft: `8px solid ${authError.includes("sent") ? TM.run : TM.live}`, padding: "10px 14px" }}>
