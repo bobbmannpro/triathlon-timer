@@ -959,6 +959,162 @@
           </div>
         );
       }
+      // ── Find and follow athletes (spectators) ────────────────────────────────
+      // Search covers only the race that's open, by name, bib or team. What a
+      // watcher follows is kept on their own account as { id, n: name, b: bib,
+      // u: account }, so it still finds the right athlete after a rename or a new bib.
+      const followKey = n => String(n || "").trim().toLowerCase().replace(/[.#$/\[\]]/g, "").replace(/\s+/g, " ");
+      const followOf = a => { const f = { id: a.id ?? null, n: athleteName(a) || "" }; if (a.raceNumber != null) f.b = a.raceNumber; if (a.uid) f.u = a.uid; return f; };
+      const followList = entry => entry ? (entry.follow ? asList(entry.follow) : asList(entry.kids).map(n => ({ n }))).filter(f => f && f.n) : [];
+      function findFollowed(f, athletes) {
+        const list = athletes.filter(Boolean), key = followKey(f.n);
+        const sameId = a => f.id != null && String(a.id) === String(f.id), sameBib = a => f.b != null && a.raceNumber === f.b, sameUid = a => !!f.u && a.uid === f.u;
+        const named = list.filter(a => followKey(athleteName(a)) === key);
+        if (named.length) return named.find(sameId) || named.find(sameBib) || named.find(sameUid) || named[0];
+        // Nobody by that name now: a renamed athlete still matches on two of the other facts.
+        const words = key.split(" ").filter(Boolean);
+        const alike = a => followKey(athleteName(a)).split(" ").some(w => words.includes(w));
+        return list.find(a => sameId(a) && (sameBib(a) || sameUid(a))) || list.find(a => sameBib(a) && sameUid(a))
+            || list.find(a => (sameId(a) || sameBib(a)) && alike(a)) || null;
+      }
+      const findText = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      function searchAthletes(athletes, query) {
+        const q = findText(query).trim();
+        const list = athletes.filter(a => a && athleteName(a));
+        const byBib = (x, y) => (x.raceNumber ?? 1e9) - (y.raceNumber ?? 1e9), byName = (x, y) => athleteName(x).localeCompare(athleteName(y));
+        if (!q) return [...list].sort((x, y) => byBib(x, y) || byName(x, y));
+        const num = /^#?\d+$/.test(q) ? q.replace("#", "") : null, words = q.split(/\s+/);
+        const rank = a => {
+          const bib = String(a.raceNumber ?? ""), name = findText(athleteName(a)), team = findText(a.team);
+          if (num) return bib === num ? 0 : bib.startsWith(num) ? 1 : bib.includes(num) ? 2 : team.includes(num) ? 3 : -1;
+          if (words.every(w => name.split(/[\s-]+/).some(p => p.startsWith(w)))) return 0;
+          if (words.every(w => name.includes(w))) return 1;
+          return words.every(w => name.includes(w) || team.includes(w) || w.replace("#", "") === bib) ? 2 : -1;
+        };
+        return list.map(a => [rank(a), a]).filter(([r]) => r >= 0).sort((x, y) => x[0] - y[0] || (num ? byBib(x[1], y[1]) : byName(x[1], y[1]))).map(([, a]) => a);
+      }
+      // Each team in the race gets its own shape and colour, so it's known at a glance.
+      const TEAM_COLOURS = ["#1E5BB8", "#2E7D32", "#6B3FA0", "#C2337A", "#0B1F33", "#A34700"];
+      const TEAM_SHAPES = ["M12 1a11 11 0 110 22 11 11 0 010-22z", "M12 1.500L23.500 22.500H.5z", "M12 .5L23.500 12 12 23.500.5 12z", "M6.500 1.800h11L23 12l-5.500 10.200h-11L1 12z", "M2 2h20v20H2z"];
+      function TeamShape({ i, size = 15 }) {
+        return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}><path d={TEAM_SHAPES[i % TEAM_SHAPES.length]} fill={TEAM_COLOURS[i % TEAM_COLOURS.length]} /></svg>;
+      }
+      function StarIcon({ on, colour = "currentColor", size = 20 }) {
+        return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}><path d="M12 2.600l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.400l-5.900 3.200 1.200-6.500L2.500 9.500l6.600-.9z" fill={on ? colour : "none"} stroke={colour} strokeWidth="2.200" strokeLinejoin="round" /></svg>;
+      }
+      function FindMark({ text, query }) {
+        const t = findText(text), w = findText(query).trim();
+        const i = !w || t.length !== String(text).length ? -1 : t.indexOf(w);
+        return i < 0 ? <>{text}</> : <>{text.slice(0, i)}<mark style={{ background: TM.clockInk, color: TM.ink, borderRadius: 3 }}>{text.slice(i, i + w.length)}</mark>{text.slice(i + w.length)}</>;
+      }
+      // One followed athlete, live: the leg they're on as a colour block, their
+      // place in their age group, and a bar for each leg.
+      function FollowCard({ a, clock, course, taps, place }) {
+        const s = standingOf(a, clock, course, taps);
+        const kind = s && s.legNow != null ? kindAt(s.legNow) : null;
+        const col = a.dnf ? TM.live : !s ? TM.inkMuted : s.finished ? TM.ink : segColors[s.legNow];
+        const ordinal = place ? ["1st", "2nd", "3rd"][place - 1] || chOrd(place) : "";
+        return (
+          <div style={{ display: "flex", background: "#FFFFFF", border: `2px solid ${TM.line}`, borderRadius: 8, overflow: "hidden", boxShadow: "0 2px 0 rgba(90,70,40,0.10)" }}>
+            <div style={{ width: 74, minHeight: 78, flexShrink: 0, background: col, color: "#FFFFFF", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3 }}>
+              {a.dnf ? <span style={{ fontSize: 20, fontWeight: 900 }}>DNF</span> : (
+                <>
+                  <LineIcon name={!s ? "watch" : s.finished ? "flag" : kind || "t"} size={36} />
+                  <span style={{ fontSize: 14, fontWeight: 900 }}>{!s ? "Waiting" : s.finished ? "Done" : SEGMENTS[s.legNow]}</span>
+                </>
+              )}
+            </div>
+            <div style={{ flex: 1, minWidth: 0, padding: "9px 12px 10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.15, overflowWrap: "anywhere" }}>{athleteName(a)}{a.raceNumber != null ? <span style={{ color: TM.inkMuted, fontWeight: 700 }}> #{a.raceNumber}</span> : null}</div>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>
+                    {a.dnf ? a.ageGroup : !s ? "Not sent off yet" : <><b style={{ fontWeight: 800 }}>{["🥇 ", "🥈 ", "🥉 "][place - 1] || ""}{ordinal}</b>{a.ageGroup ? ` in ${a.ageGroup}` : ""}</>}
+                    {s && !s.finished && s.laps ? <span style={{ fontWeight: 700, color: col }}> · lap {s.laps}{s.need ? `/${s.need}` : ""}</span> : null}
+                  </div>
+                </div>
+                {s && <span style={{ ...TM_NUM, fontSize: 30, color: col }}>{fmtSplit(s.time)}</span>}
+              </div>
+              {(s || a.dnf) && (
+                <div aria-hidden="true" style={{ display: "flex", gap: 3, marginTop: 7 }}>
+                  {SEGMENTS.map((g, i) => {
+                    const done = (a.splits || [])[i] != null, now = !done && s && s.legNow === i;
+                    const share = now && s.need ? Math.min(1, s.laps / s.need) * 100 : 0;
+                    return (
+                      <span key={i} style={{ flex: i % 2 ? 0.5 : 1, height: 7, borderRadius: 4, overflow: "hidden", background: done ? segColors[i] : now ? segColors[i] + "55" : TM.bgAlt }}>
+                        {share > 0 && <span style={{ display: "block", height: "100%", width: share + "%", background: segColors[i] }} />}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+      function FollowPanel({ race, clock, follows, onToggle, open, setOpen }) {
+        const [query, setQuery] = useState("");
+        const topRef = useRef([]);        // who was followed when the search opened: listed first until it closes, so no row moves under a finger
+        const inputRef = useRef(null);
+        const athletes = asList(race.athletes).filter(Boolean);
+        const teams = [...new Set(athletes.map(a => findText(a.team).trim()).filter(Boolean))].sort();
+        const followed = follows.map(f => findFollowed(f, athletes)).filter((a, i, all) => a && all.indexOf(a) === i);
+        const start = () => { if (open) return; topRef.current = followed.map(a => a.id); setOpen(true); };
+        const done = () => { setQuery(""); setOpen(false); if (inputRef.current) inputRef.current.blur(); };
+        const found = open ? searchAthletes(athletes, query) : [];
+        const shown = open && !query.trim() ? [...found.filter(a => topRef.current.includes(a.id)), ...found.filter(a => !topRef.current.includes(a.id))] : found;
+        const courseOf = a => asList(race.courses).find(c => c.id === a.courseId) || asList(race.courses)[0];
+        const groups = !open && followed.length ? ageGroupStandings(athletes, asList(race.ageGroups), clock, courseOf, a => a.gps && a.gps.lapTaps) : [];
+        const placeOf = a => { for (const g of groups) { const k = g.rows.findIndex(r => r.a === a); if (k >= 0) return k + 1; } return 0; };
+        return (
+          <section aria-label="Find and follow athletes" style={{ marginBottom: 14 }}>
+            <div style={{ position: open ? "sticky" : "static", top: 0, zIndex: 20, background: TM.paper, paddingBottom: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, height: 60, background: "#FFFFFF", border: `3px solid ${open ? TM.swim : TM.ink}`, borderRadius: 8, padding: "0 7px 0 12px" }}>
+                <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0 }}><path d="M10.500 3.500a7 7 0 110 14 7 7 0 010-14zM15.700 15.700L21 21" fill="none" stroke={open ? TM.swim : TM.ink} strokeWidth="2.800" strokeLinecap="round" /></svg>
+                <input ref={inputRef} value={query} onFocus={start} onChange={e => { start(); setQuery(e.target.value); }}
+                  onKeyDown={e => { if (e.key === "Enter") e.target.blur(); else if (e.key === "Escape") done(); }}
+                  placeholder="Find a name, bib or team" aria-label="Find a name, bib or team" maxLength={40} enterKeyHint="search"
+                  autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+                  style={{ flex: 1, minWidth: 0, height: 50, background: "transparent", border: "none", outline: "none", padding: 0, color: TM.ink, fontFamily: "var(--tm-font)", fontSize: 18, fontWeight: query ? 800 : 600 }} />
+                {open && <button onClick={done} style={{ ...btnStyle(TM.ink), minHeight: 44, padding: "0 14px", fontSize: 15, flexShrink: 0 }}>Done</button>}
+              </div>
+            </div>
+            {open ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: "100vh" }}>
+                {shown.length === 0 && <div role="status" style={{ ...rowStyle(), fontSize: 16, fontWeight: 700 }}>{athletes.length ? `Nobody in this race matches “${query.trim()}”.` : "Nobody's on the start list yet."}</div>}
+                {shown.map(a => {
+                  const on = followed.includes(a), team = String(a.team || "").trim();
+                  return (
+                    <div key={a.id} style={{ ...rowStyle(on ? TM.run : undefined), display: "flex", alignItems: "center", gap: 10, padding: "10px 10px 10px 8px" }}>
+                      <span className="tm-bibno" aria-label={a.raceNumber != null ? "Bib " + a.raceNumber : "No bib yet"}>{a.raceNumber ?? "–"}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.15, overflowWrap: "anywhere" }}><FindMark text={athleteName(a)} query={query} /></div>
+                        <div style={{ ...TM_CAPTION, display: "flex", alignItems: "center", gap: 6, marginTop: 3, lineHeight: 1.15 }}>
+                          {team ? <><TeamShape i={teams.indexOf(findText(team).trim())} /><span style={{ minWidth: 0, overflowWrap: "anywhere" }}><FindMark text={team} query={query} /></span></> : a.ageGroup}
+                        </div>
+                      </div>
+                      {/* Same size either way, and the keyboard stays put, so nothing moves on a tap. */}
+                      <button onMouseDown={e => e.preventDefault()} onClick={() => onToggle(a, !on)} aria-pressed={on} aria-label={`${on ? "Following" : "Follow"} ${athleteName(a)}`}
+                        style={{ width: "clamp(106px, 32vw, 124px)", minHeight: 48, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: 6, cursor: "pointer", padding: 0,
+                                 fontFamily: "var(--tm-font)", fontWeight: 800, fontSize: 15, background: on ? TM.run : "#FFFFFF", color: on ? "#FFFFFF" : TM.ink, border: `2px solid ${on ? TM.run : TM.ink}` }}>
+                        <StarIcon on={on} />{on ? "Following" : "Follow"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : followed.length ? (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 17, fontWeight: 900, margin: "2px 0 8px" }}><StarIcon on colour={TM.run} size={22} />Following</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {followed.map(a => <FollowCard key={a.id} a={a} clock={clock} course={courseOf(a)} taps={a.gps && a.gps.lapTaps} place={placeOf(a)} />)}
+                </div>
+              </>
+            ) : <div style={TM_CAPTION}>Follow athletes and they stay here on top, live.</div>}
+          </section>
+        );
+      }
+
       // One line of an athlete's own leg times — "Run 15:47 · T1 0:21 · Bike 46:00" —
       // each leg's time, not the running total; the leg they're on counts up live.
       function LegLine({ a, clock }) {
@@ -2621,11 +2777,12 @@
       const liveClockNow = d => (d.clockMs || 0) + (d.clockRunning ? Math.max(0, Date.now() - (d.updatedAt || Date.now())) : 0);
 
       // The roster as the race publishes it: who's racing, no times, no emails.
+      const teamOf = a => String((a && a.team) || "").trim().slice(0, 40) || null;
       function rosterPayload(list) {
         return list.map(a => ({
           id: a.id, uid: a.uid || null, name: a.name || "", firstName: a.firstName || "", lastName: a.lastName || "",
           gender: a.gender || "", ageGroup: a.ageGroup || "", courseId: a.courseId ?? null, dob: a.dob || null,
-          raceNumber: a.raceNumber ?? null, dnf: !!a.dnf,
+          raceNumber: a.raceNumber ?? null, team: teamOf(a), dnf: !!a.dnf,
         }));
       }
       // Everyone in a race as an athlete's phone should show it: the host's
@@ -6711,7 +6868,7 @@
         // Races this account watched (spectators/parents), with the kids they marked as theirs.
         const [watchedRaces, setWatchedRaces] = useState({});
         const [myKids, setMyKids] = useState({});
-        const [kidPickerOpen, setKidPickerOpen] = useState(false);            // normalised name → name, remembered across races
+        const [findOpen, setFindOpen] = useState(false);            // normalised name → name, remembered across races
         const [racePhotoCodes, setRacePhotoCodes] = useState({}); // race code → photo album code (or "" if none)
         const [registrationStep, setRegistrationStep] = useState("code");
         const [regProfile, setRegProfile] = useState({ firstName: "", lastName: "", gender: "", ageGroup: "", dob: "" });
@@ -8036,6 +8193,7 @@
                               dob: a.dob || sv.dob || "",
                               email: sv.email || "",
                               raceNumber: a.raceNumber ?? sv.raceNumber ?? null,
+                              team: a.team || sv.team || "",
                               startOffset: a.startOffset ?? null,
                               splits: Array.from({ length: segs.length }, (_, i) => a.splits?.[i] ?? null),
                               started: a.started || false,
@@ -8435,7 +8593,7 @@
           const name = nameVal.trim() || `Race ${savedRaces.length + 1}`;
           const code = customRaceCode || registrationCode || generateRaceCode();
           const id = Date.now();
-          const raceAthletes = athletes.map(a => ({ name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup, dob: a.dob || "", courseId: a.courseId || null , email: a.email || "" }));
+          const raceAthletes = athletes.map(a => ({ name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup, dob: a.dob || "", courseId: a.courseId || null , email: a.email || "", team: a.team || "" }));
           const entry = { id, name, code, plannedCode: code, savedAt: new Date().toLocaleDateString(), ageGroups, courses, units, certConfig, waypoints, raceRoutes, legOrder, athletes: raceAthletes };
           persistRaces([...savedRaces, entry]);
           mergeAthletesToLibrary(athletes);
@@ -8565,7 +8723,7 @@
             raceName: certConfig.eventName || "Race",
             cert: { orgName: certConfig.orgName || "", accentColor: certConfig.accentColor || "#008C9E",
                     logo: certConfig.customLogoB64 && certConfig.customLogoB64.length < 300000 ? certConfig.customLogoB64 : null, ...sigCert() },
-            athletes: athletes.map(a => ({ id: a.id, uid: a.uid || null, name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup, courseId: a.courseId || null, dob: a.dob || null, raceNumber: a.raceNumber ?? null, started: a.started, finished: a.finished, startOffset: a.startOffset, splits: a.splits, dnf: !!a.dnf })),
+            athletes: athletes.map(a => ({ id: a.id, uid: a.uid || null, name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup, courseId: a.courseId || null, dob: a.dob || null, raceNumber: a.raceNumber ?? null, team: teamOf(a), started: a.started, finished: a.finished, startOffset: a.startOffset, splits: a.splits, dnf: !!a.dnf })),
             segments: SEGMENTS, updatedAt: Date.now(),
             courses, units, autoSplits, ageGroups, courseMap: courseMapOn, legOrder, raceMode,
             photoCode: photoCodeForRace(savedRaces.find(r => r.id === loadedRaceId)) || null,
@@ -8611,6 +8769,7 @@
             updates[`athletes/${i}/courseId`]    = ath.courseId  || null;
             updates[`athletes/${i}/dob`]         = ath.dob       || null;
             updates[`athletes/${i}/raceNumber`]  = ath.raceNumber ?? null;
+            updates[`athletes/${i}/team`]        = teamOf(ath);
             updates[`athletes/${i}/started`]     = ath.started;
             updates[`athletes/${i}/finished`]    = ath.finished;
             updates[`athletes/${i}/startOffset`] = ath.startOffset;
@@ -8638,30 +8797,53 @@
         }, [view === "watch" || view === "lapcount", liveRace?.code, liveRace?.status, currentUser?.uid, userProfile?.firstName, userProfile?.lastName]);
 
         // Remember races this account watched, so parents find them (and their photos) later.
-        const normKid = n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
+        // Read what's saved first: right after a reload this screen doesn't have it yet,
+        // and writing over it would lose who they follow.
         useEffect(() => {
           const code = liveRace && liveRace.code;
+          setFindOpen(false);
           if (view !== "watch" || !code || !currentUser || isHost) return;
-          const prev = watchedRaces[code] || {};
-          const entry = { ...prev, code, raceName: liveRace.raceName || prev.raceName || "Race", hostName: liveRace.publisherName || prev.hostName || "", at: Date.now() };
-          // First time here: the kids this parent marked in earlier races are picked out by name.
-          if (!prev.kids) {
-            const names = asList(liveRace.athletes).filter(Boolean).map(a => a.name).filter(n => myKids[normKid(n)]);
-            if (names.length) entry.kids = names;
-          }
-          setWatchedRaces(w => ({ ...w, [code]: entry }));
-          rtdb.ref("users/" + currentUser.uid + "/watchedRaces/" + code).set(entry).catch(() => {});
+          const race = liveRace, mine = rtdb.ref("users/" + currentUser.uid);
+          let on = true;
+          Promise.all([mine.child("watchedRaces/" + code).once("value"), mine.child("myKids").once("value")]).then(([w, k]) => {
+            if (!on) return;
+            const prev = w.val() || {}, known = k.val() || {};
+            const entry = { ...prev, code, raceName: race.raceName || prev.raceName || "Race", hostName: race.publisherName || prev.hostName || "", at: Date.now() };
+            // First time here: anyone they followed in an earlier race is picked out by name.
+            if (!prev.kids) {
+              const again = asList(race.athletes).filter(a => a && known[followKey(athleteName(a))]);
+              if (again.length) { entry.follow = again.map(followOf); entry.kids = again.map(athleteName); }
+            }
+            setMyKids(m => ({ ...known, ...m }));
+            setWatchedRaces(all => ({ ...all, [code]: entry }));
+            mine.child("watchedRaces/" + code).set(entry).catch(() => {});
+          }).catch(() => {});
+          return () => { on = false; };
         }, [view, liveRace && liveRace.code, currentUser && currentUser.uid]);
-        function saveMyKids(code, names) {
-          if (!currentUser || !code) return;
-          const entry = { ...(watchedRaces[code] || { code, at: Date.now() }), kids: names };
+        function saveFollows(code, follow) {
+          const entry = { ...(watchedRaces[code] || { code, at: Date.now() }), follow, kids: follow.map(f => f.n) };
           setWatchedRaces(w => ({ ...w, [code]: entry }));
           rtdb.ref("users/" + currentUser.uid + "/watchedRaces/" + code).set(entry).catch(() => {});
-          const nextKids = { ...myKids };
-          names.forEach(n => { nextKids[normKid(n)] = n; });
-          setMyKids(nextKids);
-          rtdb.ref("users/" + currentUser.uid + "/myKids").set(nextKids).catch(() => {});
         }
+        function toggleFollow(ath, on) {
+          if (!currentUser || !liveRace) return;
+          const list = asList(liveRace.athletes).filter(Boolean), key = followKey(athleteName(ath));
+          const rest = followList(watchedRaces[liveRace.code]).filter(f => findFollowed(f, list) !== ath);
+          saveFollows(liveRace.code, on ? [...rest, followOf(ath)] : rest);
+          if (!key) return;
+          setMyKids(m => { const n = { ...m }; if (on) n[key] = athleteName(ath); else delete n[key]; return n; });
+          rtdb.ref("users/" + currentUser.uid + "/myKids/" + key).set(on ? athleteName(ath) : null).catch(() => {});
+        }
+        // A new name or bib from the host is noted, so the next change still finds them.
+        const followFacts = view === "watch" && liveRace ? asList(liveRace.athletes).filter(Boolean).map(a => [a.id, athleteName(a), a.raceNumber, a.uid].join("|")).join(";") : "";
+        useEffect(() => {
+          const code = liveRace && liveRace.code, entry = code && watchedRaces[code];
+          if (!followFacts || !currentUser || isHost || !entry) return;
+          const list = asList(liveRace.athletes).filter(Boolean), was = followList(entry);
+          const now = was.map(f => { const a = findFollowed(f, list); return a ? followOf(a) : f; });
+          const text = l => JSON.stringify(l.map(f => [f.id ?? null, f.n, f.b ?? null, f.u || null]));
+          if (text(now) !== text(was)) saveFollows(code, now);
+        }, [followFacts, liveRace && watchedRaces[liveRace.code]]);
         // Photo albums attached to the races this account was part of.
         useEffect(() => {
           const codes = [...Object.keys(watchedRaces || {}), ...Object.keys(joinedRaces || {})].filter(c => c && racePhotoCodes[c] === undefined);
@@ -9021,7 +9203,7 @@
             athletes: athletes.map(a => ({
               name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup,
               dob: a.dob || "", courseId: a.courseId || null, email: a.email || "",
-              raceNumber: a.raceNumber ?? null, uid: a.uid || null,
+              raceNumber: a.raceNumber ?? null, uid: a.uid || null, team: a.team || "",
             })),
           };
         }
@@ -9117,7 +9299,8 @@
               dob: a.dob || "",
               email: a.email || "",
               courseId: a.courseId || loadedCourses[0].id,
-              raceNumber: a.raceNumber ?? null
+              raceNumber: a.raceNumber ?? null,
+              team: a.team || ""
             };
           }));
           archiveSessionRef.current = null;
@@ -9159,6 +9342,7 @@
                     courseId: a.courseId ?? null,
                     dob: a.dob || "",
                     raceNumber: a.raceNumber ?? null,
+                    team: a.team || (byName.get(String(a.name || "").trim().toLowerCase()) || {}).team || "",
                     startOffset: a.startOffset ?? null,
                     splits: Array.from({ length: segs.length }, (_, idx) => a.splits?.[idx] ?? null),
                     started: a.started || false,
@@ -9203,7 +9387,7 @@
                 const done = asList(fd.athletes).filter(Boolean).map(a => ({
                   ...freshAthlete(a.name, a.id, a.gender, a.ageGroup),
                   email: (byName.get(String(a.name || "").trim().toLowerCase()) || {}).email || "",
-                  uid: a.uid || null, courseId: a.courseId ?? null, dob: a.dob || "", raceNumber: a.raceNumber ?? null,
+                  uid: a.uid || null, courseId: a.courseId ?? null, dob: a.dob || "", raceNumber: a.raceNumber ?? null, team: a.team || (byName.get(String(a.name || "").trim().toLowerCase()) || {}).team || "",
                   startOffset: a.startOffset ?? null,
                   splits: Array.from({ length: segs.length }, (_, idx) => a.splits?.[idx] ?? null),
                   started: !!a.started, finished: !!a.finished, dnf: !!a.dnf
@@ -9921,6 +10105,7 @@
         function updateGender(i, v)     { setAthletes(a => a.map((ath, idx) => idx === i ? { ...ath, gender: v } : ath)); }
         function updateAgeGroup(i, v)   { setAthletes(a => a.map((ath, idx) => idx === i ? { ...ath, ageGroup: v } : ath)); }
         function updateAthleteEmail(i, v) { setAthletes(a => a.map((x, j) => j === i ? { ...x, email: v.trim() } : x)); }
+        function updateTeam(i, v) { setAthletes(a => a.map((x, j) => j === i ? { ...x, team: v.slice(0, 40) } : x)); }
         function updateDob(i, v) {
           setAthletes(a => a.map((ath, idx) => {
             if (idx !== i) return ath;
@@ -13560,8 +13745,9 @@
           if (!lapCode) return;
           let saved = {};
           try { saved = JSON.parse(localStorage.getItem("lap-mine-" + lapCode) || "{}"); } catch(_) {}
-          // Nothing picked on this phone yet: start with the kids this parent marked as theirs.
-          if (!Object.values(saved).some(Boolean) && !isHost && lapCode && watchedRaces[lapCode] && (watchedRaces[lapCode].kids || []).length && liveRace && liveRace.code === lapCode) {
+          // Nothing picked on this phone yet: start with the athlete they follow, if it's just one.
+          // (Ticked athletes tell the host someone is counting them, so several aren't assumed.)
+          if (!Object.values(saved).some(Boolean) && !isHost && lapCode && watchedRaces[lapCode] && (watchedRaces[lapCode].kids || []).length === 1 && liveRace && liveRace.code === lapCode) {
             const mine = new Set(watchedRaces[lapCode].kids.map(n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ")));
             asList(liveRace.athletes).forEach((a, i) => { if (a && mine.has(String(a.name || "").trim().toLowerCase().replace(/\s+/g, " "))) saved[i] = true; });
           }
@@ -16986,44 +17172,13 @@ Start a new race anyway?`)) return;
                     {liveRace && liveRace.photoCode && (
                       <button onClick={() => loadPhotosByCode(liveRace.photoCode)} style={{ ...btnStyle(TM.swim, true), width: "100%", marginBottom: 10 }}><LineIcon name="camera" inline />Race photos</button>
                     )}
-                    {/* A parent marks which athletes are theirs: starred here, picked for lap
-                        counting, and remembered by name for the next race. */}
-                    {liveRace && currentUser && !isHost && (() => {
-                      const mine = (watchedRaces[liveRace.code] && watchedRaces[liveRace.code].kids) || [];
-                      const mineSet = new Set(mine.map(normKid));
-                      const kidRows = rankedWatchAthletes.filter(a => mineSet.has(normKid(a.name)));
-                      return (
-                        <div style={{ ...rowStyle(TM.bike), marginBottom: 12 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <div style={{ flex: 1, fontSize: 16, fontWeight: 800 }}>⭐ {mine.length ? (mine.length > 1 ? "My kids" : "My kid") : "Is your kid racing?"}</div>
-                            <button onClick={() => setKidPickerOpen(o => !o)} style={{ ...btnStyle(TM.ink, true), minHeight: 40, padding: "0 12px", fontSize: 15 }}>
-                              {kidPickerOpen ? "Done" : mine.length ? "Change" : "Pick them"}</button>
-                          </div>
-                          {!kidPickerOpen && kidRows.map(a => (
-                            <div key={a.name} style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 6, fontSize: 15 }}>
-                              <span style={{ fontWeight: 700 }}>{a.name}</span>
-                              <span style={{ fontWeight: 800, color: a.dnf ? TM.live : a.finished ? TM.run : TM.ink, whiteSpace: "nowrap" }}>
-                                {a.dnf ? "DNF" : a.finished ? formatElapsed(a.finishMs) : a.started ? (a.curSeg != null ? SEGMENTS[a.curSeg] : "Racing") : "Not started"}
-                              </span>
-                            </div>
-                          ))}
-                          {!kidPickerOpen && !mine.length && <div style={{ ...TM_CAPTION, marginTop: 4 }}>Mark your athletes to follow them here, count their laps, and see their race photos later.</div>}
-                          {kidPickerOpen && (
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-                              {asList(liveRace.athletes).filter(Boolean).map(a => {
-                                const on = mineSet.has(normKid(a.name));
-                                return (
-                                  <label key={a.name} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, fontSize: 16, fontWeight: 700, cursor: "pointer" }}>
-                                    <input type="checkbox" checked={on} onChange={e => saveMyKids(liveRace.code, e.target.checked ? [...mine, a.name] : mine.filter(n => normKid(n) !== normKid(a.name)))} />
-                                    {a.raceNumber != null ? `#${a.raceNumber} ` : ""}{a.name}
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    {/* Find anyone in this race and follow them: followed athletes stay on top here,
+                        and are remembered by name for the next race. */}
+                    {liveRace && currentUser && !isHost && (
+                      <FollowPanel key={liveRace.code} race={liveRace} clock={spectatorClockMs || liveRace.clockMs || 0}
+                        follows={followList(watchedRaces[liveRace.code])} onToggle={toggleFollow} open={findOpen} setOpen={setFindOpen} />
+                    )}
+                    <div style={{ display: findOpen && liveRace ? "none" : "block" }}>
                     {liveRace && liveRace.status === "live" && asList(liveRace.courses).some(c => c && (courseHasLaps(c) || c.bikeType === "spin")) && (
                       <>
                         <button onClick={() => startSpectatorCount(liveRace)} disabled={lapGeo.busy}
@@ -17323,6 +17478,7 @@ Start a new race anyway?`)) return;
                         })()}
                       </div>
                     )}
+                    </div>
                   </div>
                 );
               })()}
@@ -17431,6 +17587,8 @@ Start a new race anyway?`)) return;
                     open={setupStep === 3}
                     summary={(() => { const named = athletes.filter(a => (a.name || "").trim()).length;
                       return named === 0 ? "Nobody added yet" : `${named} racing${registrationOpen ? " · sign-ups open" : ""}`; })()}>
+                  {/* Teams already typed are offered again, so one team keeps one spelling. */}
+                  <datalist id="tm-teams">{[...new Set(athletes.map(teamOf).filter(Boolean))].map(t => <option key={t} value={t} />)}</datalist>
                   {athletes.map((ath, i) => (
                     <div key={ath.id} data-drag-idx={i}
                       onDragOver={e => onDragOver(e, i)} onDrop={e => onDrop(e, i)}
@@ -17462,6 +17620,9 @@ Start a new race anyway?`)) return;
                           style={{ background: "#FFFFFF", border: "2px solid #D3DAE0", borderRadius: 4, padding: "5px 10px", color: "#0B1F33", fontSize: 14, outline: "none", cursor: "pointer" }}>
                           {ageGroups.map(ag => <option key={ag} value={ag}>{ag}</option>)}
                         </select>
+                        <input value={ath.team || ""} onChange={e => updateTeam(i, e.target.value)} list="tm-teams"
+                          placeholder="Team (optional)" aria-label={`Team for ${athleteName(ath) || "athlete " + (i + 1)}`} autoComplete="off"
+                          style={{ flex: "1 1 140px", minWidth: 0, background: "#FFFFFF", border: "2px solid #D3DAE0", borderRadius: 4, padding: "5px 10px", color: "#0B1F33", outline: "none" }} />
                         <input type="email" inputMode="email" value={ath.email || ""} onChange={e => updateAthleteEmail(i, e.target.value)}
                           placeholder="Parent or athlete email" aria-label={`Email for ${athleteName(ath) || "athlete " + (i + 1)}`} autoComplete="off"
                           style={{ flex: "1 1 240px", minWidth: 0, background: "#FFFFFF", border: "2px solid #D3DAE0", borderRadius: 4, padding: "5px 10px", color: "#0B1F33", outline: "none" }} />
