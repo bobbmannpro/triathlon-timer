@@ -2776,14 +2776,34 @@
       // Race-clock reading right now from a (normalised) live race.
       const liveClockNow = d => (d.clockMs || 0) + (d.clockRunning ? Math.max(0, Date.now() - (d.updatedAt || Date.now())) : 0);
 
-      // The roster as the race publishes it: who's racing, no times, no emails.
+      // The roster as the race publishes it: who's racing, no times, no emails and
+      // no birth dates — any signed-in account with the code can read a live race.
       const teamOf = a => String((a && a.team) || "").trim().slice(0, 40) || null;
       function rosterPayload(list) {
         return list.map(a => ({
           id: a.id, uid: a.uid || null, name: a.name || "", firstName: a.firstName || "", lastName: a.lastName || "",
-          gender: a.gender || "", ageGroup: a.ageGroup || "", courseId: a.courseId ?? null, dob: a.dob || null,
+          gender: a.gender || "", ageGroup: a.ageGroup || "", courseId: a.courseId ?? null,
           raceNumber: a.raceNumber ?? null, team: teamOf(a), dnf: !!a.dnf,
         }));
+      }
+      // A copy of a live race without its roster's birth dates, for when an older race
+      // that still has them moves to a new code. (Ones in sign-ups are the host's to
+      // pick up first; attachRegListener takes those out.)
+      function withoutBirthDates(race) {
+        if (!race || !race.athletes) return race;
+        const strip = a => { if (!a || a.dob === undefined) return a; const { dob, ...rest } = a; return rest; };
+        const list = race.athletes;
+        return { ...race, athletes: Array.isArray(list) ? list.map(a => strip(a) ?? null)
+          : Object.fromEntries(Object.entries(list).map(([k, a]) => [k, strip(a)])) };
+      }
+      // Birth dates stay in the host's own saved race, so a live or finished race that is
+      // opened again looks them up there. Two racers with one name are told apart by bib;
+      // when that can't settle it, none is used rather than the wrong child's.
+      function savedBirthDate(list, ath) {
+        const key = a => String(athleteName(a) || a.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+        const same = asList(list).filter(a => a && key(a) && key(a) === key(ath));
+        const hit = same.length > 1 ? same.filter(a => a.raceNumber != null && a.raceNumber === ath.raceNumber) : same;
+        return hit.length === 1 ? hit[0].dob || "" : "";
       }
       // Everyone in a race as an athlete's phone should show it: the host's
       // published roster, plus anyone who has just signed up and hasn't been
@@ -8190,7 +8210,7 @@
                               firstName: a.firstName || sv.firstName || "", lastName: a.lastName || sv.lastName || "",
                               uid: a.uid || sv.uid || null,
                               courseId: a.courseId ?? null,
-                              dob: a.dob || sv.dob || "",
+                              dob: a.dob || savedBirthDate(savedMatch && savedMatch.athletes, a),
                               email: sv.email || "",
                               raceNumber: a.raceNumber ?? sv.raceNumber ?? null,
                               team: a.team || sv.team || "",
@@ -8420,7 +8440,8 @@
             }
             else if (soc) await u.reauthenticateWithPopup(socialProvider(soc.providerId === "google.com" ? "google" : "apple"));
             const uid = u.uid;
-            const codes = Object.keys(joinedRaces || {});
+            // `was`: codes a race had before the host changed it. Contact details stay under the first one.
+            const codes = [...new Set(Object.entries(joinedRaces || {}).flatMap(([c, j]) => [c, ...((j && j.was) || [])]))];
             // Their sign-ups and contact details on races they joined, then everything under their account.
             await Promise.all(codes.flatMap(c => [
               rtdb.ref(`liveRaces/${c}/registrations/${uid}`).remove().catch(() => {}),
@@ -8521,6 +8542,11 @@
                 });
               return changed ? next : prev;
             });
+            // A sign-up from an older version of the app still carries a birth date. The
+            // roster has it now (just above) and saves itself; then it leaves the live race.
+            entries.filter(r => r && r.uid && r.dob).forEach(r => setTimeout(() => {
+              if (!hostLostRef.current) ref.child(r.uid + "/dob").remove().catch(() => {});
+            }, 5000));
           };
           ref.on("value", fn, err => console.error("reg listener:", err));
           regListenerRef.current = { ref, fn };
@@ -8610,7 +8636,7 @@
         }
 
         // Kept out of liveRaces on purpose: any signed-in user can read a live race,
-        // so emails live under raceContacts, which only the race's host can read.
+        // so emails and birth dates live under raceContacts, which only the race's host can read.
         const [regEmailOptIn, setRegEmailOptIn] = useState(true);
         async function registerForRace(code, profileData, selectedCourseId, claimId = null, raceIn = null) {
           let prevClaims = [];
@@ -8633,16 +8659,16 @@
             name: `${profileData.firstName.trim()} ${profileData.lastName.trim()}`.trim(),
             gender: profileData.gender,
             ageGroup,
-            dob: profileData.dob || "",
             courseId: selectedCourseId || regRaceData?.courses?.[0]?.id || null,
             joinedAt: Date.now(),
             ...(allClaims.length ? { claimId: allClaims[0], claimIds: allClaims } : {})
           };
           try {
             await rtdb.ref("liveRaces/" + code + "/registrations/" + uid).set(registration);
-            if (regEmailOptIn && currentUser.email) {
+            const shareEmail = (regEmailOptIn && currentUser.email) || "";
+            if (shareEmail || profileData.dob) {
               rtdb.ref("raceContacts/" + code + "/" + uid)
-                .set({ email: currentUser.email, name: registration.name, at: Date.now() })
+                .set({ email: shareEmail, name: registration.name, at: Date.now(), ...(profileData.dob ? { dob: profileData.dob } : {}) })
                 .catch(e => console.warn("raceContacts (publish the raceContacts rule):", e && e.code));
             }
             const joined = { code, raceName, hostName, joinedAt: Date.now() };
@@ -8687,7 +8713,7 @@
           const first = list[0];
           const parts = (athleteName(first) || first.name || "").trim().split(/\s+/);
           const prof = { firstName: first.firstName || parts[0] || "", lastName: first.lastName || parts.slice(1).join(" "),
-                         gender: first.gender || "Male", ageGroup: first.ageGroup || "", dob: first.dob || "" };
+                         gender: first.gender || "Male", ageGroup: first.ageGroup || "", dob: "" };   // the host already has theirs
           return registerForRace(race.code, prof, first.courseId ?? null, list.map(a => a.id), race);
         }
 
@@ -8723,7 +8749,7 @@
             raceName: certConfig.eventName || "Race",
             cert: { orgName: certConfig.orgName || "", accentColor: certConfig.accentColor || "#008C9E",
                     logo: certConfig.customLogoB64 && certConfig.customLogoB64.length < 300000 ? certConfig.customLogoB64 : null, ...sigCert() },
-            athletes: athletes.map(a => ({ id: a.id, uid: a.uid || null, name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup, courseId: a.courseId || null, dob: a.dob || null, raceNumber: a.raceNumber ?? null, team: teamOf(a), started: a.started, finished: a.finished, startOffset: a.startOffset, splits: a.splits, dnf: !!a.dnf })),
+            athletes: athletes.map(a => ({ id: a.id, uid: a.uid || null, name: a.name, firstName: a.firstName || "", lastName: a.lastName || "", gender: a.gender, ageGroup: a.ageGroup, courseId: a.courseId || null, raceNumber: a.raceNumber ?? null, team: teamOf(a), started: a.started, finished: a.finished, startOffset: a.startOffset, splits: a.splits, dnf: !!a.dnf })),
             segments: SEGMENTS, updatedAt: Date.now(),
             courses, units, autoSplits, ageGroups, courseMap: courseMapOn, legOrder, raceMode,
             photoCode: photoCodeForRace(savedRaces.find(r => r.id === loadedRaceId)) || null,
@@ -8767,7 +8793,7 @@
             updates[`athletes/${i}/gender`]      = ath.gender;
             updates[`athletes/${i}/ageGroup`]    = ath.ageGroup;
             updates[`athletes/${i}/courseId`]    = ath.courseId  || null;
-            updates[`athletes/${i}/dob`]         = ath.dob       || null;
+            updates[`athletes/${i}/dob`]         = null;   // never sent; clears one an older version put there
             updates[`athletes/${i}/raceNumber`]  = ath.raceNumber ?? null;
             updates[`athletes/${i}/team`]        = teamOf(ath);
             updates[`athletes/${i}/started`]     = ath.started;
@@ -9177,7 +9203,7 @@
           const data = await rtdb.ref("liveRaces/" + oldCode).once("value").then(sn => sn.val()).catch(() => null);
           if (!data || data.publishedBy !== auth.currentUser.uid) return false;
           try {
-            await rtdb.ref("liveRaces/" + newCode).set({ ...data, code: newCode, previousCodes: [...(data.previousCodes || []), oldCode], updatedAt: Date.now() });
+            await rtdb.ref("liveRaces/" + newCode).set({ ...withoutBirthDates(data), code: newCode, previousCodes: [...(data.previousCodes || []), oldCode], updatedAt: Date.now() });
             await rtdb.ref("liveRaces/" + oldCode).set({ status: "moved", movedTo: newCode, publishedBy: auth.currentUser.uid, raceName: data.raceName || "", updatedAt: Date.now() });
           } catch (e) { console.warn("moveLiveRaceCode:", e && e.message); return false; }
           unlistRace(oldCode);
@@ -9245,12 +9271,26 @@
         useEffect(() => {
           if (!loadedRaceId || !raceInitialized) { autoSaveRef.current = null; return; }
           const snap = JSON.stringify({ ...raceSnapshot(), name: saveRaceName });
-          if (!autoSaveRef.current || autoSaveRef.current.id !== loadedRaceId) { autoSaveRef.current = { id: loadedRaceId, snap }; return; }
+          if (!autoSaveRef.current || autoSaveRef.current.id !== loadedRaceId) {
+            autoSaveRef.current = { id: loadedRaceId, snap };
+            // An older live race can hold a birth date the saved race doesn't. The live copy
+            // is about to lose it, so save it here first.
+            const saved = savedRaces.find(r => r.id === loadedRaceId);
+            if (!saved || !athletes.some(a => a.dob && !savedBirthDate(saved.athletes, a))) return;
+            autoSaveRef.current.snap = "";
+          }
           if (autoSaveRef.current.snap === snap) return;
           const t = setTimeout(() => { autoSaveRef.current = { id: loadedRaceId, snap }; updateSavedRace(true); }, 1500);
           return () => clearTimeout(t);
         }, [loadedRaceId, raceInitialized, athletes, ageGroups, courses, units, certConfig, waypoints, raceRoutes, raceListed, autoSplits, courseMapOn, saveRaceName, customRaceCode, legOrder, raceMode]);
 
+        // The saved roster as the account has it right now: another screen may have added
+        // racers since this one signed in, and birth dates aren't in the live race to copy.
+        async function savedRosterNow(race) {
+          const v = await rtdb.ref("users/" + currentUser.uid + "/races").once("value").then(sn => sn.val()).catch(() => null);
+          const now = asList(v).find(r => r && r.id === race.id);
+          return asList((now || race).athletes);
+        }
         async function loadRace(race) {
           finishedViewRef.current = false;
           // Opening a different race lets go of whichever race was live, so its
@@ -9335,12 +9375,13 @@
                   // Prefer live athlete state (has splits/started/finished) over saved race state
                   const segs = ld.segments || SEGMENTS;
                   const byName = new Map(asList(race.athletes).map(a => [String(a.name || "").trim().toLowerCase(), a]));
+                  const roster = await savedRosterNow(race);
                   const liveAthletes = (ld.athletes || []).map(a => ({
                     ...freshAthlete(a.name, a.id, a.gender, a.ageGroup),
                     email: (byName.get(String(a.name || "").trim().toLowerCase()) || {}).email || "",
                     uid: a.uid || null,
                     courseId: a.courseId ?? null,
-                    dob: a.dob || "",
+                    dob: a.dob || savedBirthDate(roster, a),
                     raceNumber: a.raceNumber ?? null,
                     team: a.team || (byName.get(String(a.name || "").trim().toLowerCase()) || {}).team || "",
                     startOffset: a.startOffset ?? null,
@@ -9384,10 +9425,11 @@
                 const fl = withLiveClock(fd);
                 const segs = fd.segments || SEGMENTS;
                 const byName = new Map(asList(race.athletes).map(a => [String(a.name || "").trim().toLowerCase(), a]));
+                const roster = await savedRosterNow(race);
                 const done = asList(fd.athletes).filter(Boolean).map(a => ({
                   ...freshAthlete(a.name, a.id, a.gender, a.ageGroup),
                   email: (byName.get(String(a.name || "").trim().toLowerCase()) || {}).email || "",
-                  uid: a.uid || null, courseId: a.courseId ?? null, dob: a.dob || "", raceNumber: a.raceNumber ?? null, team: a.team || (byName.get(String(a.name || "").trim().toLowerCase()) || {}).team || "",
+                  uid: a.uid || null, courseId: a.courseId ?? null, dob: a.dob || savedBirthDate(roster, a), raceNumber: a.raceNumber ?? null, team: a.team || (byName.get(String(a.name || "").trim().toLowerCase()) || {}).team || "",
                   startOffset: a.startOffset ?? null,
                   splits: Array.from({ length: segs.length }, (_, idx) => a.splits?.[idx] ?? null),
                   started: !!a.started, finished: !!a.finished, dnf: !!a.dnf
@@ -13522,7 +13564,7 @@
           const data = await rtdb.ref("liveRaces/" + old).once("value").then(sn => sn.val()).catch(() => null);
           if (!data) return "Couldn't read the race to move it. Check your connection and try again.";
           try {
-            await rtdb.ref("liveRaces/" + nc).set({ ...data, code: nc, previousCodes: [...(data.previousCodes || []), old], updatedAt: Date.now() });
+            await rtdb.ref("liveRaces/" + nc).set({ ...withoutBirthDates(data), code: nc, previousCodes: [...(data.previousCodes || []), old], updatedAt: Date.now() });
             await rtdb.ref("liveRaces/" + old).set({ status: "moved", movedTo: nc, publishedBy: currentUser.uid, raceName: data.raceName || "", updatedAt: Date.now() });
           } catch (e) {
             return "Couldn't change the code: " + ((e && e.message) || "permission denied");
@@ -13545,7 +13587,7 @@
         function followMovedJoin(oldCode, newCode) {
           setJoinRace(r => (r && r.code === oldCode) ? { ...r, code: newCode } : r);
           if (joinedRaces[oldCode]) {
-            const next = { ...joinedRaces, [newCode]: { ...joinedRaces[oldCode], code: newCode } };
+            const next = { ...joinedRaces, [newCode]: { ...joinedRaces[oldCode], code: newCode, was: [...(joinedRaces[oldCode].was || []), oldCode] } };
             delete next[oldCode];
             setJoinedRaces(next);
             try { localStorage.setItem("tri-joined-races", JSON.stringify(next)); } catch(_) {}
@@ -13880,26 +13922,50 @@
         }
         useEffect(() => { if (pocketOn && !joinGpsActive && !bikeRiding) setPocketOn(false); }, [pocketOn, joinGpsActive, bikeRiding]);
 
-        // Emails athletes shared when they signed themselves up (host-only path).
+        // Emails and birth dates athletes gave when they signed themselves up (host-only path).
+        const [regContacts, setRegContacts] = useState({});   // { uid: { email, name, at, dob } }
+        const contactsUsedRef = useRef({});
         useEffect(() => {
           const code = liveRaceCode || registrationCode;
+          setRegContacts({});
           if (!isHost || !code) return;
-          const refs = [code, ...oldRaceCodes.filter(c => c !== code)].map(c => rtdb.ref("raceContacts/" + c));
-          const fn = snap => {
-            const contacts = snap.val() || {};
-            setAthletes(prev => {
-              let changed = false;
-              const next = prev.map(a => {
-                const c = a.uid && contacts[a.uid];
-                if (c && c.email && !a.email) { changed = true; return { ...a, email: c.email }; }
-                return a;
-              });
-              return changed ? next : prev;
-            });
-          };
-          refs.forEach(ref => ref.on("value", fn, err => console.warn("raceContacts not readable yet (publish the rule):", err && err.code)));
-          return () => refs.forEach(ref => ref.off("value", fn));
+          const got = {}, codes = [...oldRaceCodes.filter(c => c !== code), code];
+          const subs = codes.map(c => {
+            const ref = rtdb.ref("raceContacts/" + c);
+            const fn = snap => { got[c] = snap.val() || {}; setRegContacts(Object.assign({}, ...codes.map(k => got[k]))); };
+            ref.on("value", fn, err => console.warn("raceContacts not readable yet (publish the rule):", err && err.code));
+            return { ref, fn };
+          });
+          return () => subs.forEach(x => x.ref.off("value", x.fn));
         }, [isHost, liveRaceCode, registrationCode, oldRaceCodes.join(",")]);
+        // Fill a racer's blanks once, when they and their details are both here (either can
+        // arrive first), so something the host clears afterwards stays cleared.
+        useEffect(() => {
+          const used = {}, fresh = new Set();
+          athletes.forEach(a => {
+            const c = a.uid && regContacts[a.uid];
+            if (!c) return;
+            used[a.uid] = JSON.stringify([c.email, c.dob, c.at]);
+            if (contactsUsedRef.current[a.uid] !== used[a.uid]) fresh.add(a.uid);
+          });
+          contactsUsedRef.current = used;
+          if (!fresh.size) return;
+          const nm = x => String(x || "").trim().toLowerCase().replace(/\s+/g, " ");
+          setAthletes(prev => {
+            let changed = false;
+            const next = prev.map(a => {
+              const c = fresh.has(a.uid) && regContacts[a.uid];
+              if (!c) return a;
+              const email = !a.email && c.email;
+              // A parent's account can be linked to several kids: the date is for the one named.
+              const dob = !a.dob && c.dob && nm(athleteName(a) || a.name) === nm(c.name) && c.dob;
+              if (!email && !dob) return a;
+              changed = true;
+              return { ...a, ...(email ? { email } : {}), ...(dob ? { dob } : {}) };
+            });
+            return changed ? next : prev;
+          });
+        }, [athletes, regContacts]);
 
         // Creating a race is the one moment anyone chooses a race kind.
         function startRaceOfKind(kind, name, code) {
