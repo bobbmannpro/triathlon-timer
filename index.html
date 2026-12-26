@@ -229,6 +229,8 @@
       }
       @media (max-width: 480px) { .tm-nav-btn { padding: 0 9px; font-size: 15px; } }
       @media (max-width: 440px) { .tm-inst-sub { display: none; } }
+      /* The owner has an extra Admin button up here, so on a phone the logo stands alone. */
+      @media (max-width: 480px) { .tm-word-own { display: none; } }
       .tm-nav-btn[data-active="1"] { color: var(--tm-ink); background: none; box-shadow: inset 0 -4px 0 var(--tm-ink); }
 
       /* Course setup map. Phones only ever check a course, so the short map keeps
@@ -3148,6 +3150,288 @@
         { key: "month", price: "$10", per: "a month", note: "Month to month" },
       ];
       const billingCall = (name, data) => firebase.app().functions("us-central1").httpsCallable(name)(data || {}).then(r => r.data);
+
+      // ── Admin page (owners only), shared with Swim Meet Studio ─────────────────────────────
+      // People (who signed up, who is on right now, each person's role, change a
+      // role), Paying, Free hosts and Codes. Shared database with the other app:
+      // people/{uid}/apps/{swim|tri} is written by each person's own app,
+      // roleSet/{uid}/{app} by the owners. A changed role shows for that person
+      // the next time their app loads.
+      const ADMIN_ONLINE_MS = 5 * 60 * 1000;
+      function adminAgo(t, now) {
+        if (!t) return "never";
+        const m = Math.round((now - t) / 60000);
+        if (m < 1) return "just now"; if (m < 60) return m + " min ago";
+        const h = Math.round(m / 60); if (h < 24) return h + " hr ago";
+        const d = Math.round(h / 24); if (d < 60) return d + (d === 1 ? " day ago" : " days ago");
+        return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      }
+      // This app's own record for the signed-in person: role, online now, last seen.
+      // Also applies a role an owner set, once, the next time the app loads.
+      function useAdminPresence(app, user, role, applyRole) {
+        const roleRef = useRef(role); roleRef.current = role;
+        useEffect(() => {
+          if (!user || user.isAnonymous) return;
+          const base = rtdb.ref("people/" + user.uid);
+          const mine = base.child("apps/" + app);
+          const TS = firebase.database.ServerValue.TIMESTAMP;
+          base.update({ name: user.displayName || "", email: user.email || "",
+            providers: (user.providerData || []).map(p => p.providerId).join(",") }).catch(() => {});
+          base.child("firstSeen").transaction(v => v || Date.now()).catch(() => {});
+          // An owner changed this person's role: take it once, then remember when.
+          rtdb.ref("roleSet/" + user.uid + "/" + app).once("value").then(sn => {
+            const v = sn.val(); if (!v || !v.role || !v.at) return;
+            let seen = 0; try { seen = +localStorage.getItem("tm-roleset-at-" + user.uid) || 0; } catch (_) {}
+            if (v.at <= seen) return;
+            try { localStorage.setItem("tm-roleset-at-" + user.uid, String(v.at)); } catch (_) {}
+            mine.update({ roleSetAt: v.at }).catch(() => {});
+            applyRole(v.role);
+          }).catch(() => {});
+          const conn = rtdb.ref(".info/connected");
+          const onConn = sn => {
+            if (!sn.val()) return;
+            mine.onDisconnect().update({ online: false, lastSeen: TS }).then(() =>
+              mine.update({ online: true, lastSeen: TS, role: roleRef.current || null })).catch(() => {});
+          };
+          conn.on("value", onConn);
+          const beat = setInterval(() => mine.update({ lastSeen: TS, online: true }).catch(() => {}), 120000);
+          return () => { conn.off("value", onConn); clearInterval(beat); mine.update({ online: false, lastSeen: TS }).catch(() => {}); };
+        }, [user && user.uid]);
+        useEffect(() => {
+          if (!user || user.isAnonymous) return;
+          rtdb.ref("people/" + user.uid + "/apps/" + app).update({ role: role || null }).catch(() => {});
+        }, [user && user.uid, role]);
+      }
+
+      function AdminPage({ app, appName, otherName, theme: T, roles, currentUser, codes, codesPanel, extraTabs = [], onClose }) {
+        const [tab, setTab] = useState("people");
+        const [people, setPeople] = useState(null);
+        const [accessAll, setAccess] = useState({});
+        const [roleSet, setRoleSet] = useState({});
+        const [authList, setAuthList] = useState(null);
+        const [authNote, setAuthNote] = useState("");
+        const [show, setShow] = useState("all");
+        const [find, setFind] = useState("");
+        const [openUid, setOpenUid] = useState(null);
+        const [locked, setLocked] = useState({});
+        const [codeHosts, setCodeHosts] = useState({});
+        const [giveFind, setGiveFind] = useState("");
+        const [giveDays, setGiveDays] = useState(0);
+        const [now, setNow] = useState(Date.now());
+        useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+        useEffect(() => {
+          const subs = [["people", setPeople], ["hostAccess", setAccess], ["roleSet", setRoleSet]].map(([p, set]) => {
+            const ref = rtdb.ref(p); const fn = sn => set(sn.val() || {});
+            ref.on("value", fn, () => { set({}); setLocked(l => ({ ...l, [p]: true })); }); return () => ref.off("value", fn);
+          });
+          return () => subs.forEach(f => f());
+        }, []);
+        // If the database won't list every host, look up the ones who used a code, one by one.
+        const codeUids = Object.values(codes || {}).flatMap(c => Object.keys((c && c.redeemed) || {})).sort().join(",");
+        useEffect(() => {
+          if (!locked.hostAccess || !codeUids) return;
+          const subs = [...new Set(codeUids.split(","))].map(uid => {
+            const ref = rtdb.ref("hostAccess/" + uid); const fn = sn => setCodeHosts(m => ({ ...m, [uid]: sn.val() }));
+            ref.on("value", fn, () => {}); return () => ref.off("value", fn);
+          });
+          return () => subs.forEach(f => f());
+        }, [locked.hostAccess, codeUids]);
+        const access = locked.hostAccess ? codeHosts : accessAll;
+        useEffect(() => {
+          billingCall("adminUsers").then(r => { setAuthList(r.users || []); if (r.anonymous) setAuthNote(r.anonymous + " guest accounts with no sign-in are not listed."); })
+            .catch(() => { setAuthList([]); setAuthNote("This list grows as people open " + appName + ". Accounts made before this page was added show up the next time they do."); });
+        }, []);
+        const roleOf = k => roles.find(r => r[0] === k) || [k || "none", k ? k : "No role yet", T.muted];
+        const subOf = v => v && ((v.stripe && v.stripe[app]) || (v.store && v.store[app]));
+        const paidLive = v => { const s = subOf(v); return !!(s && s.until > now); };
+        const freeLive = v => !!v && v.via !== "stripe" && v.via !== "store" && (!v.until || v.until > now);
+        const isHostUid = uid => OWNER_UIDS.includes(uid) || paidLive(access[uid]) || freeLive(access[uid]);
+
+        // One row per account: the app's own record, filled out from the sign-up list.
+        const rows = (() => {
+          const m = {};
+          (authList || []).forEach(u => { m[u.uid] = { uid: u.uid, name: u.name, email: u.email, created: u.created, lastSignIn: u.lastSignIn, providers: (u.providers || []).join(",") }; });
+          Object.entries(people || {}).forEach(([uid, p]) => {
+            const r = m[uid] || (m[uid] = { uid });
+            r.name = r.name || p.name; r.email = r.email || p.email; r.providers = r.providers || p.providers;
+            r.created = r.created || p.firstSeen;
+            const a = (p.apps || {})[app]; const o = Object.entries(p.apps || {}).find(([k]) => k !== app);
+            if (a) { r.here = a; }
+            if (o) r.other = o[1];
+          });
+          return Object.values(m).map(r => {
+            const set = (roleSet[r.uid] || {})[app];
+            r.pending = !!(set && set.at && !(r.here && r.here.roleSetAt >= set.at));
+            r.role = (r.pending && set.role) || (r.here && r.here.role) || null;
+            r.online = !!(r.here && r.here.online && now - (r.here.lastSeen || 0) < ADMIN_ONLINE_MS);
+            r.last = Math.max((r.here && r.here.lastSeen) || 0, r.lastSignIn || 0);
+            r.host = isHostUid(r.uid);
+            return r;
+          }).sort((a, b) => (b.online - a.online) || (b.last - a.last));
+        })();
+        const q = find.trim().toLowerCase();
+        const shown = rows.filter(r => (show === "all" || (show === "online" ? r.online : show === "hosts" ? r.host : r.role === show))
+          && (!q || (r.name || "").toLowerCase().includes(q) || (r.email || "").toLowerCase().includes(q)));
+        const setRole = (uid, role) => rtdb.ref("roleSet/" + uid + "/" + app).set({ role, at: firebase.database.ServerValue.TIMESTAMP, by: currentUser.uid }).catch(e => alert("Couldn't change it: " + e.message));
+
+        const chip = (on, c) => ({ minHeight: 46, padding: "0 12px", borderRadius: 999, border: `2px solid ${c || T.accent}`, background: on ? (c || T.accent) : "#FFFFFF", color: on ? "#FFFFFF" : (c || T.accent), fontWeight: 800, fontSize: 14, cursor: "pointer", whiteSpace: "nowrap" });
+        const card = { background: "#FFFFFF", border: `2px solid ${T.line}`, borderRadius: 14, padding: 14, marginBottom: 12 };
+        const cap = { fontSize: 14, color: T.muted, lineHeight: 1.4 };
+        const dot = c => ({ width: 12, height: 12, borderRadius: 6, background: c, flex: "0 0 auto" });
+        const btn = c => ({ minHeight: 46, padding: "0 12px", borderRadius: 10, border: "none", background: c, color: "#FFFFFF", fontWeight: 800, fontSize: 14, cursor: "pointer" });
+        const TABS = [["people", "People"], ["paying", "Paying"], ["hosts", "Free hosts"], ["codes", "Codes"], ...extraTabs.map(x => [x[0], x[1]])];
+        const online = rows.filter(r => r.online);
+        const paying = rows.filter(r => paidLive(access[r.uid]));
+        const freeHosts = Object.entries(access).filter(([, v]) => freeLive(v) && !subOf(v));
+        const nameFor = uid => { const r = rows.find(x => x.uid === uid); return (r && (r.name || r.email)) || (access[uid] && access[uid].email) || uid; };
+
+        return (
+          <div style={{ maxWidth: 720, margin: "0 auto", padding: "0 0 60px", color: T.ink }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, background: T.dark, color: "#FFFFFF", borderRadius: 14, padding: "12px 14px", marginBottom: 12 }}>
+              <span aria-hidden="true" style={{ fontSize: 22 }}>&#9881;</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 20, fontWeight: 900 }}>Admin</div>
+                <div style={{ fontSize: 13, opacity: 0.85 }}>{appName} · only you see this</div>
+              </div>
+              <button onClick={onClose} style={{ ...btn("rgba(255,255,255,0.18)"), border: "2px solid rgba(255,255,255,0.5)" }}>Close</button>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+              {TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k} style={chip(tab === k)}>{l}</button>)}
+            </div>
+
+            {tab === "people" && (<>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(86px, 1fr))", gap: 8, marginBottom: 12 }}>
+                {[["Signed up", rows.length, T.accent, "all"], ["On now", online.length, T.ok, "online"],
+                  ...roles.map(([k, l, c]) => [l, rows.filter(r => r.role === k).length, c, k]),
+                  ["Hosting", rows.filter(r => r.host).length, T.dark, "hosts"]].map(([l, n, c, k]) => (
+                  <button key={k} onClick={() => setShow(k)} aria-pressed={show === k}
+                    style={{ textAlign: "left", background: show === k ? c : "#FFFFFF", color: show === k ? "#FFFFFF" : T.ink, border: `2px solid ${c}`, borderRadius: 12, padding: "8px 10px", cursor: "pointer" }}>
+                    <div style={{ fontSize: 24, fontWeight: 900, color: show === k ? "#FFFFFF" : c }}>{people === null ? "…" : locked.people ? "–" : n}</div>
+                    <div style={{ fontSize: 13, fontWeight: 800 }}>{l}</div>
+                  </button>))}
+              </div>
+              <input value={find} onChange={e => setFind(e.target.value)} placeholder="Find a name or email"
+                style={{ width: "100%", minHeight: 46, fontSize: 16, padding: "0 12px", border: `2px solid ${T.line}`, borderRadius: 10, marginBottom: 10, boxSizing: "border-box" }} />
+              {locked.people
+                ? <div style={{ ...cap, marginBottom: 10, fontWeight: 700, color: T.warn }}>The people list isn't switched on in the database yet. The other tabs work now.</div>
+                : authNote && <div style={{ ...cap, marginBottom: 10 }}>{authNote}</div>}
+              {people === null && <div style={cap}>Loading…</div>}
+              {people !== null && !locked.people && shown.length === 0 && <div style={cap}>Nobody here yet.</div>}
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {shown.slice(0, 300).map(r => {
+                  const [rk, rl, rc] = roleOf(r.role);
+                  const open = openUid === r.uid;
+                  return (
+                    <div key={r.uid} style={{ ...card, marginBottom: 0, borderLeft: `8px solid ${r.role ? rc : T.line}`, padding: 10 }}>
+                      <button onClick={() => setOpenUid(open ? null : r.uid)} aria-expanded={open} style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", width: "100%", background: "none", border: "none", padding: 0, textAlign: "left", color: T.ink }}>
+                        <span title={r.online ? "On now" : "Not on"} style={dot(r.online ? T.ok : T.line)} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 800, fontSize: 16, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name || r.email || "No name"}</div>
+                          <div style={{ ...cap, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {r.online ? "On now" : "Last on " + adminAgo(r.last, now)}{r.email && r.name ? " · " + r.email : ""}</div>
+                        </div>
+                        {r.host && <span style={{ fontSize: 12, fontWeight: 900, color: "#FFFFFF", background: T.dark, borderRadius: 6, padding: "3px 7px" }}>HOST</span>}
+                        <span style={{ fontSize: 13, fontWeight: 900, color: r.role ? "#FFFFFF" : T.muted, background: r.role ? rc : "transparent", border: r.role ? "none" : `2px dashed ${T.line}`, borderRadius: 999, padding: "4px 10px", whiteSpace: "nowrap" }}>{rl}</span>
+                      </button>
+                      {open && (
+                        <div style={{ marginTop: 10, borderTop: `1px solid ${T.line}`, paddingTop: 10 }}>
+                          <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>Change their role in {appName}</div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {roles.map(([k, l, c]) => <button key={k} onClick={() => setRole(r.uid, k)} aria-pressed={r.role === k} style={chip(r.role === k, c)}>{l}</button>)}
+                          </div>
+                          {r.pending && <div style={{ ...cap, marginTop: 8, color: T.warn, fontWeight: 700 }}>Changed. It shows for them the next time they open or refresh the app.</div>}
+                          {roles.find(x => x[3]) && <div style={{ ...cap, marginTop: 6 }}>{roles.find(x => x[3])[3]}</div>}
+                          <div style={{ ...cap, marginTop: 8 }}>
+                            Signed up {r.created ? adminAgo(r.created, now) : "before the admin page"}{r.providers ? " · " + r.providers.replace(/\.com/g, "").replace("password", "email") : ""}
+                            {r.other ? ` · ${otherName}: ${r.other.role || "no role"}${r.other.online && now - (r.other.lastSeen || 0) < ADMIN_ONLINE_MS ? ", on now" : ""}` : ""}
+                          </div>
+                        </div>)}
+                    </div>);
+                })}
+              </div>
+              {shown.length > 300 && <div style={{ ...cap, marginTop: 8 }}>Showing 300 of {shown.length}. Use Find to narrow it down.</div>}
+            </>)}
+
+            {tab === "paying" && (
+              <div style={card}>
+                <div style={{ fontSize: 18, fontWeight: 900, marginBottom: 4 }}>{paying.length} paying for {appName}</div>
+                <div style={{ ...cap, marginBottom: 10 }}>Subscriptions bought on the website, Google Play or the App Store.</div>
+                {paying.map(r => { const s = subOf(access[r.uid]); const where = access[r.uid].stripe && access[r.uid].stripe[app] ? ["Website", T.accent] : s.platform === "android" ? ["Google Play", T.ok] : ["App Store", T.dark];
+                  return (<div key={r.uid} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: `1px solid ${T.line}` }}>
+                    <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800 }}>{r.name || r.email}</div>
+                      <div style={{ ...cap, fontSize: 13 }}>{s.plan === "year" ? "Yearly plan" : s.plan === "month" ? "Monthly plan" : "Plan"} · paid through {new Date(s.until).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</div></div>
+                    <span style={{ fontSize: 12, fontWeight: 900, color: "#FFFFFF", background: where[1], borderRadius: 6, padding: "3px 7px" }}>{where[0]}</span>
+                  </div>); })}
+                {paying.length === 0 && <div style={cap}>Nobody yet. Paying turns on when the subscriptions go live.</div>}
+              </div>)}
+
+            {tab === "hosts" && (<>
+              <div style={card}>
+                <div style={{ fontSize: 18, fontWeight: 900, marginBottom: 4 }}>Hosting for free</div>
+                <div style={{ ...cap, marginBottom: 10 }}>{locked.hostAccess ? "Everyone who used one of your codes. Works in both apps." : "From a code or given by you. Works in both apps."}</div>
+                {freeHosts.map(([uid, v]) => (
+                  <div key={uid} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: `1px solid ${T.line}` }}>
+                    <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nameFor(uid)}</div>
+                      <div style={{ ...cap, fontSize: 13 }}>{v.code ? "Code " + v.code : "Given by you"}{v.until ? " · until " + new Date(v.until).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : " · no end date"}</div></div>
+                    <button onClick={() => { if (confirm("Turn off free hosting for " + nameFor(uid) + "?")) rtdb.ref("hostAccess/" + uid).update({ until: Date.now() }).catch(e => alert(e.message)); }} style={btn(T.danger)}>Turn off</button>
+                  </div>))}
+                {freeHosts.length === 0 && <div style={cap}>Nobody right now.</div>}
+              </div>
+              {locked.people ? <div style={{ ...card, ...cap }}>To give someone hosting now, make a code in Codes and send it to them. Picking a person by name comes with the people list.</div> : <div style={card}>
+                <div style={{ fontSize: 18, fontWeight: 900, marginBottom: 8 }}>Give someone hosting</div>
+                <input value={giveFind} onChange={e => setGiveFind(e.target.value)} placeholder="Their name or email"
+                  style={{ width: "100%", minHeight: 46, fontSize: 16, padding: "0 12px", border: `2px solid ${T.line}`, borderRadius: 10, boxSizing: "border-box" }} />
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+                  {[[0, "No end date"], [30, "1 month"], [90, "3 months"], [365, "1 year"]].map(([d, l]) => <button key={d} onClick={() => setGiveDays(d)} aria-pressed={giveDays === d} style={chip(giveDays === d)}>{l}</button>)}
+                </div>
+                {giveFind.trim().length >= 2 && rows.filter(r => !r.host && ((r.name || "").toLowerCase().includes(giveFind.trim().toLowerCase()) || (r.email || "").toLowerCase().includes(giveFind.trim().toLowerCase()))).slice(0, 8).map(r => (
+                  <div key={r.uid} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: `1px solid ${T.line}` }}>
+                    <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800 }}>{r.name || r.email}</div><div style={{ ...cap, fontSize: 13 }}>{r.email}</div></div>
+                    <button onClick={() => rtdb.ref("hostAccess/" + r.uid).update({ via: "gift", code: null, at: Date.now(), email: r.email || "", until: giveDays ? Date.now() + giveDays * 86400000 : null }).then(() => setGiveFind("")).catch(e => alert(e.message))} style={btn(T.ok)}>Give</button>
+                  </div>))}
+              </div>}
+            </>)}
+
+            {tab === "codes" && codesPanel}
+            {(extraTabs.find(x => x[0] === tab) || [])[2]}
+          </div>
+        );
+      }
+      // Timeathon's own tab on the admin page: every race on the public list, live ones first.
+      function AdminRaces() {
+        const [list, setList] = useState(null);
+        const [now, setNow] = useState(Date.now());
+        useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+        useEffect(() => {
+          const ref = rtdb.ref("raceDirectory"); const fn = sn => setList(sn.val() || {});
+          ref.on("value", fn, () => setList({})); return () => ref.off("value", fn);
+        }, []);
+        const rows = Object.entries(list || {}).filter(([, v]) => v && v.kind && v.kind !== "swim").map(([code, v]) => {
+          const over = !!(v.endsAt && now > v.endsAt);
+          const live = !over && v.status === "live" && !(v.liveAt && now < v.liveAt) && (!!v.endsAt || now - (v.updatedAt || 0) < 36 * 3600e3);
+          return { code, ...v, over, live };
+        }).sort((a, b) => (b.live - a.live) || (a.over - b.over) || ((a.startsAt || 9e15) - (b.startsAt || 9e15)) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
+        const day = t => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+        return (
+          <div>
+            <div style={{ ...TM_CAPTION, marginBottom: 10 }}>{list === null ? "Loading…" : rows.length ? "Races and challenges on the public list. Ones that are code-only don't show here." : "No races on the public list right now."}</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {rows.map(r => {
+                const k = RACE_KINDS[r.kind] || { label: r.kind, colour: TM.ink };
+                return (
+                  <div key={r.code} style={{ background: "#FFFFFF", border: `2px solid ${TM.line}`, borderLeft: `8px solid ${k.colour}`, borderRadius: 14, padding: 10, display: "flex", alignItems: "center", gap: 10, opacity: r.over ? 0.7 : 1 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: 16, overflowWrap: "anywhere" }}>{r.name || r.code}</div>
+                      <div style={{ ...TM_CAPTION, fontSize: 14 }}>{[r.hostName && "Host: " + r.hostName, r.over ? "Over" : !r.live && r.startsAt && (r.startsAt > now ? "Starts " : "Started ") + day(r.startsAt), "Code " + r.code].filter(Boolean).join(" · ")}</div>
+                    </div>
+                    {r.live && <span style={{ fontSize: 12, fontWeight: 900, color: "#FFFFFF", background: TM.live, borderRadius: 6, padding: "3px 7px" }}>LIVE</span>}
+                    <span style={{ fontSize: 13, fontWeight: 900, color: "#FFFFFF", background: k.colour, borderRadius: 999, padding: "4px 10px", whiteSpace: "nowrap" }}>{k.label}</span>
+                  </div>);
+              })}
+            </div>
+          </div>
+        );
+      }
       // Access counts for this app when it came from a code or the owner, or from a subscription to this app.
       const hostAccessLive = v => !!v && (v.via !== "stripe"
         ? (!v.until || v.until > Date.now())
@@ -7990,6 +8274,9 @@
               await Promise.all(joinedCh.map(c => rtdb.ref(`challenges/${c}/entrants/${uid}`).remove().catch(() => {})));
             } catch (_) {}
             await rtdb.ref("users/" + uid).remove();
+            // …and the name, email and last-seen time the owner's admin page keeps.
+            try { await rtdb.ref("people/" + uid + "/apps/tri").onDisconnect().cancel(); } catch (_) {}
+            await rtdb.ref("people/" + uid).remove().catch(() => {});
             try { Object.keys(localStorage).filter(k => /^(tri-|tm-|lap-mine-|bike-)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (_) {}
             await u.delete();
             setDeleteStep(0); setDeletePw("");
@@ -12829,6 +13116,10 @@
           setView(roleLanding(role));
           if (role !== "host") { setAppMode(null); try { localStorage.removeItem("tri-appmode"); } catch(_) {} }
         }
+        // 2026-12-17 Admin page: this person's role and "on now" for the owners' list.
+        useAdminPresence("tri", signedIn ? currentUser : null, effectiveRole, r => chooseRole(r));
+        const adminLinkRef = useRef((() => { try { return new URLSearchParams(location.search).has("admin"); } catch (_) { return false; } })());
+        useEffect(() => { if (isOwner && adminLinkRef.current) { adminLinkRef.current = false; setView("admin"); } }, [isOwner]);
 
         // Keep the profile and the device in step. A fresh pick is written up to
         // the profile; otherwise a signed-in user's profile role is adopted, so the
@@ -13560,14 +13851,14 @@ Start a new race anyway?`)) return;
         useEffect(() => {
           if (!effectiveRole || effectiveRole === "host") return;
           const allowed = effectiveRole === "athlete"
-            ? ["join", "watch", "bike", "profile", "lapcount", "timed", "challenge"]
-            : ["spectate", "watch", "bike", "profile", "lapcount", "timed", "challenge"];
+            ? ["join", "watch", "bike", "profile", "lapcount", "timed", "challenge", ...(isOwner ? ["admin"] : [])]
+            : ["spectate", "watch", "bike", "profile", "lapcount", "timed", "challenge", ...(isOwner ? ["admin"] : [])];
           if (!allowed.includes(view)) { setView(roleLanding(effectiveRole)); return; }
           if (view === "bike") {
             const ok = effectiveRole === "athlete" ? ["ride", "feed"] : ["feed"];
             if (!ok.includes(bikeView)) setBikeView(ok[0]);
           }
-        }, [effectiveRole, view, bikeView]);
+        }, [effectiveRole, view, bikeView, isOwner]);
 
         // Host screens that belong to one timer send you to that timer's screen
         // when the open race is a different kind.
@@ -13887,13 +14178,17 @@ Start a new race anyway?`)) return;
                          display: "flex", alignItems: "center", gap: 8 }}>
                 <TimeathonMark size={30} />
                 {/* No room for the wordmark beside a back arrow on a phone. */}
-                {(isHost || atRoleHome) && <span style={{ ...TM_WORD_STYLE, fontSize: 22 }}>Timeathon</span>}
+                {(isHost || atRoleHome) && <span className={isOwner ? "tm-word-own" : undefined} style={{ ...TM_WORD_STYLE, fontSize: 22 }}>Timeathon</span>}
               </button>
               <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
                 {!chLocked && <button onClick={() => setRolePickerOpen(true)}
                   style={{ ...btnStyle(TM.ink, true), padding: "0 12px", fontSize: 15, whiteSpace: "nowrap" }}>
                   Switch role
                 </button>}
+                {isOwner && (
+                  <button onClick={() => { setView("admin"); window.scrollTo(0, 0); }} aria-label="Admin" title="Admin"
+                    style={{ ...btnStyle(TM.ink, view !== "admin"), minHeight: 46, padding: "0 12px", fontSize: 15, whiteSpace: "nowrap" }}>Admin</button>
+                )}
                 {signedIn && (
                   <button onClick={() => setView("profile")} aria-label="Profile" title="Profile"
                     style={{ ...btnStyle(TM.ink, view !== "profile"), minWidth: 46, width: 46, padding: 0 }}>
@@ -13905,7 +14200,7 @@ Start a new race anyway?`)) return;
             <div className="tm-tape" aria-hidden="true" />
 
             {/* NAV — hosts only. Athletes and spectators move with a back arrow. */}
-            {isHost && !["timed", "challenge", "myraces", "newrace"].includes(view) && (() => {
+            {isHost && !["timed", "challenge", "myraces", "newrace", "admin"].includes(view) && (() => {
               const navTabs = appMode === "bike"
                 ? [["myraces","My Races"],["__bike_setup__","Setup"],["__bike_ride__", ((bikeDraft && bikeDraft.sport) || bikeRideSport) === "run" ? "Run" : "Ride"],["__bike_feed__","Follow"],["__bike_riders__", ((bikeDraft && bikeDraft.sport) || bikeRideSport) === "run" ? "Runners" : "Riders"]]
                 : [["myraces","My Races"],["setup","Setup"],["race","Race"], ...(courseMapOn ? [["racemap","Map"]] : []),["results","Results"]];
@@ -16462,12 +16757,11 @@ Start a new race anyway?`)) return;
                 </div>
               )}
 
-              {/* ── PROFILE ── */}
-              {view === "profile" && (
-                <div style={{ paddingTop: 8, maxWidth: 480, margin: "0 auto" }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#4F5F6E", marginBottom: 16 }}>My Profile</div>
-
-                  {isOwner && (
+              {view === "admin" && isOwner && (
+                <AdminPage app="tri" appName="Timeathon" otherName="Swim Meet Studio" currentUser={currentUser} codes={promoList} extraTabs={[["races", "Races", <AdminRaces />]]}
+                  theme={{ accent: TM.swim, dark: TM.ink, ink: TM.ink, muted: TM.inkMuted, line: TM.line, ok: "#1B7F4A", warn: TM.warn, danger: TM.live }}
+                  roles={[["host", "Host", TM.swim, "Hosting a triathlon also needs a plan or free hosting (Free hosts tab)."], ["athlete", "Athlete", TM.bike], ["spectator", "Spectator", TM.run]]}
+                  codesPanel={
                     <div style={{ background: "#FFFFFF", border: `2px solid ${TM.swim}`, borderRadius: 8, padding: "16px", marginBottom: 14 }}>
                       <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase", color: TM.swim, marginBottom: 6 }}>Host promo codes (owner)</div>
                       {Object.keys(pendingList).length > 0 && (
@@ -16507,6 +16801,19 @@ Start a new race anyway?`)) return;
                         </div>
                       )}
                     </div>
+                  }
+                  onClose={() => setView(roleLanding(effectiveRole))} />
+              )}
+
+              {/* ── PROFILE ── */}
+              {view === "profile" && (
+                <div style={{ paddingTop: 8, maxWidth: 480, margin: "0 auto" }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", color: "#4F5F6E", marginBottom: 16 }}>My Profile</div>
+
+                  {isOwner && (
+                    <button onClick={() => { setView("admin"); window.scrollTo(0, 0); }} style={{ ...btnStyle(TM.ink), width: "100%", gap: 8, marginBottom: 14 }}>
+                      <span aria-hidden="true">&#9881;</span> Open Admin: people, codes, paying
+                    </button>
                   )}
 
                   <div style={{ background: "#E9E5DA", border: "2px solid #D3DAE0", borderRadius: 8, padding: "18px 16px", marginBottom: 14 }}>
