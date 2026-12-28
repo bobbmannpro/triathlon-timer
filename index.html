@@ -5158,11 +5158,8 @@
         const now = Date.now();
         const unit = c.unit || "mi", per = chPerUnit(unit);
         const goal = chIsGoal(c), sports = chSportsOf(c), divs = chDivs(c);
-        const realPhase = !c.startAt || !c.endAt ? "unset" : now < c.startAt ? "before" : now > c.endAt ? "ended" : "on";
-        // Host test: before the start, the host can try adding workouts on their own bib
-        // (any date). Only the host's own entries; delete the test bib before launch.
-        const hostTest = realPhase === "before" && !!currentUser && (c.hostUid === currentUser.uid || !!(c.coHosts && c.coHosts[currentUser.uid])) && !!(c.entrants && c.entrants[currentUser.uid]);
-        const phase = hostTest ? "on" : realPhase;
+        // Hosts see the same thing as everyone else: before the first day, only the practice button.
+        const phase = !c.startAt || !c.endAt ? "unset" : now < c.startAt ? "before" : now > c.endAt ? "ended" : "on";
         const rows = chStandings(c);
         const me = currentUser ? rows.find(r => r.uid === currentUser.uid) : null;
         const isOwner = !!currentUser && c.hostUid === currentUser.uid;
@@ -5230,7 +5227,6 @@
             const walk = w.sport === "walk";
             return { ...w, key: i, at, sport: walk ? (goal ? "" : "run") : (w.sport || (goal ? "" : "run")), use: !twice && !(goal && walk), twice,
                      bad: goal && walk ? "walks, hikes and elliptical sessions don't count, only runs, rides and swims"
-                        : hostTest ? (w.m > 200000 ? "one activity can't be over 200 km" : "")
                         : chBefore(c, at) ? "it's from before the challenge started"
                         : at > c.endAt ? "it's after the challenge ended"
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
@@ -5274,7 +5270,7 @@
           if (!dur) { setMsg("Enter the ride's time as minutes:seconds (like 45:10) or hours:minutes:seconds."); return; }
           const m = Math.round(d * (spin.unit === "km" ? 1000 : 1609.344)), mph = (m / 1609.344) / (dur / 3600000);
           if (mph > 40) { setMsg(`That works out to ${mph.toFixed(1)} mph — check the distance and time.`); return; }
-          if (!hostTest && (chBefore(c, spin.at) || spin.at > c.endAt)) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDayD(c.startDate, c.startAt)} to ${chDayD(c.endDate, c.endAt)} count.`); return; }
+          if (chBefore(c, spin.at) || spin.at > c.endAt) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDayD(c.startDate, c.startAt)} to ${chDayD(c.endDate, c.endAt)} count.`); return; }
           try {
             await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? "bike" : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, exif: spin.exif || null, added: Date.now() });
             setSpin(null); setMsg("✓ Added a " + chFmt(m, unit) + " spin ride");
@@ -5521,7 +5517,6 @@
 
             {phase === "on" && !run && !entry && !imp && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
-                {hostTest && <div style={{ ...rowStyle(TM.live), padding: "10px 12px", fontWeight: 700, fontSize: 15 }}>Host test — the challenge hasn't started, so only you can add workouts, of any date, to your own bib. Delete your test bib before sending the link out.</div>}
                 <input ref={fileRef} type="file" accept={ACT_ACCEPT} style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f); }} />
                 {CH_STRAVA_LIVE && (me.strava ? (
