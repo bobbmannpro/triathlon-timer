@@ -5580,7 +5580,7 @@
                 <input ref={shotRef} type="file" accept="image/*" style={{ display: "none" }}
                   onChange={ev => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; importFile(f, true, true); }} />
                 <button onClick={() => shotRef.current && shotRef.current.click()} style={{ ...btnStyle(TM.warn), background: TM.clockInk, color: TM.ink, borderColor: TM.ink, minHeight: 56, width: "100%", marginTop: 10, fontSize: 16,
-                  display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}><LineIcon name="camera" size={22} /> Practise with a screenshot<span style={{ fontWeight: 600, fontSize: 14 }}>(nothing is saved)</span></button>
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}><LineIcon name="camera" size={22} /> Practice with a screenshot<span style={{ fontWeight: 600, fontSize: 14 }}>(nothing is saved)</span></button>
                 {CH_WALKTHROUGH[code] && <a href={CH_WALKTHROUGH[code]} target="_blank" rel="noopener"
                   style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, color: TM.swim, textDecoration: "none", marginTop: 10 }}>
                   <LineIcon name="book" /> How it works, with pictures ↗</a>}
