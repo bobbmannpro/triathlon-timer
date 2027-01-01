@@ -2406,8 +2406,10 @@
         if (/swim/.test(s)) return "swim";
         if (/bik|cycl|ride|spin|peloton|zwift/.test(s)) return "bike";
         if (/run|jog|treadmill/.test(s)) return "run";
-        // walks and hikes are their own kind: a goal challenge leaves them out
-        if (/walk|hik|elliptical/.test(s)) return "walk";
+        // walks and hikes are miles on foot: they count as run miles
+        if (/walk|hik/.test(s)) return "run";
+        // its own kind: a goal challenge leaves it out
+        if (/elliptical/.test(s)) return "elliptical";
         return null;
       }
       const FIT_SPORT = { 0: "", 1: "running", 2: "cycling", 5: "swimming", 11: "walking", 17: "hiking", 18: "multisport", 25: "triathlon" };
@@ -4582,12 +4584,15 @@
       // Turns the recognised text into one workout, or says why it can't.
       function chParseShot(text, px, now = Date.now(), fileAt = null) {
         const t = String(text || "").replace(/[|]/g, " ").replace(/(\d)\s*([.,])\s+(\d)/g, "$1$2$3").replace(/(\d)\s+([.,])(\d)/g, "$1$2$3"), low = t.toLowerCase();
+        // Walks and hikes count as run miles.
+        const onFoot = /\bwalk(s|ing)?\b|\bhik(e|es|ing)\b/i.test(t) && !/\bride\b/i.test(t);
         // Indoor bikes: a bike trainer app (Zwift, Garmin, TrainerRoad, Rouvy…) or a photo of a
         // spin bike's display (RPM, watts, resistance…). Those show distance and time, not always a pace.
-        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|keiser|\btrip\b|\bkcal\b|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
+        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|keiser|\btrip\b|\bkcal\b|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !onFoot && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
         // Any app's workout screen counts (Strava, Garmin Connect, Apple Fitness, Coros…),
         // as long as it shows the sport, distance, time, pace or speed, and the date.
-        if (!indoor && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
+        // Apps often leave the pace off a hike: its distance and time are enough.
+        if (!indoor && !onFoot && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
         // distance
         const num = v => parseFloat(String(v).replace(/,/g, ""));
         let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i)
@@ -4599,14 +4604,14 @@
         // sport
         // 1. the workout's own name wins (Running, Outdoor Cycle, Pool Swim…)
         const named = /\bswim(ming)?\b|open water|pool swim/i.test(t) ? "swim"
-          : /\brun(ning)?\b|treadmill|\bjog/i.test(t) ? "run"
+          : onFoot || /\brun(ning)?\b|treadmill|\bjog/i.test(t) ? "run"
           : /\bride\b|\bcycl(e|ing)\b|\bbik(e|ing)\b|zwift|\bspin/i.test(t) ? "bike" : null;
         // 2. otherwise a best guess from the units and numbers
         let sport = named || (unitD === "yd" || unitD === "m" || /\/100\s?(yd|m)\b/i.test(t) ? "swim"
           : indoor || /avg speed|mi\/h|km\/h|mph/i.test(t) ? "bike"
           : /\/mi\b|\/km\b|\bpace\b/i.test(t) ? "run" : null);
         if (!sport) return { error: "Couldn't tell if it was a swim, bike or run. Include the workout's title or type in the screenshot." };
-        if (/\bwalk\b|\bhike\b|e-?bike/i.test(t) && !/\brun\b|\bride\b|\bswim\b/i.test(t)) return { error: "Walks, hikes and e-bike rides don't count — only runs, rides and swims." };
+        if (/e-?bike/i.test(t) && !onFoot && !/\brun\b|\bride\b|\bswim\b/i.test(t)) return { error: "E-bike rides don't count — only runs, walks, hikes, rides and swims." };
         // moving time
         let dur = null;
         const tm = t.match(/(?:moving time|elapsed time|duration|\btime)[^\d]{0,30}(\d{1,2}:\d{2}(?::\d{2})?|\d+h\s*\d+m(?:\s*\d+s)?|\d+m\s*\d+s)/i);
@@ -5215,7 +5220,7 @@
           try { res = shot ? await chReadShot(file) : parseActivityFile(file.name, await file.arrayBuffer()); }
           catch (er) { setMsg("Couldn't read that " + (shot ? "screenshot" : "file") + ": " + er.message); return; }
           if (res.error && taken) return spinPhoto(file, practice, taken, res);
-          if (res.error && spinOK && /keiser|schwinn|\btrip\b|\bspin|\brpm\b|watts?\b|resistance|\bkcal\b|\bdist\b/i.test(res.text || "") && !/\brun(ning)?\b|treadmill|\bswim/i.test(res.text || "")) return spinPhoto(file, practice, null, res);
+          if (res.error && spinOK && /keiser|schwinn|\btrip\b|\bspin|\brpm\b|watts?\b|resistance|\bkcal\b|\bdist\b/i.test(res.text || "") && !/\brun(ning)?\b|treadmill|\bswim|\bwalk|\bhik(e|es|ing)\b/i.test(res.text || "")) return spinPhoto(file, practice, null, res);
           if (res.error) { setMsg(res.error); if (spinOK) setSpinAsk({ file, practice, read: res }); return; }
           if (practice) { const w = res.workouts[0]; setMsg("✓ Read it: " + (CH_KIND[w.sport] ? CH_KIND[w.sport].label.toLowerCase() : w.sport) + ", " + chFmt(w.m, unit) + ", " + chDur(w.dur) + " (" + w.pace + "), " + chWhen(w.at) + ". That was a practice, so nothing is saved. From " + chDayD(c.startDate, c.startAt) + " it counts."); return; }
           const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
@@ -5224,9 +5229,9 @@
             const at = Math.min(w.at || Date.now(), Date.now());
             // the same workout exported from two apps: same start, same distance
             const twice = mine.some(x => Math.abs((x.at || 0) - at) < 120000 && Math.abs((x.m || 0) - w.m) < 50);
-            const walk = w.sport === "walk";
-            return { ...w, key: i, at, sport: walk ? (goal ? "" : "run") : (w.sport || (goal ? "" : "run")), use: !twice && !(goal && walk), twice,
-                     bad: goal && walk ? "walks, hikes and elliptical sessions don't count, only runs, rides and swims"
+            const ell = w.sport === "elliptical";
+            return { ...w, key: i, at, sport: ell ? (goal ? "" : "run") : (w.sport || (goal ? "" : "run")), use: !twice && !(goal && ell), twice,
+                     bad: goal && ell ? "elliptical sessions don't count, only runs, walks, hikes, rides and swims"
                         : chBefore(c, at) ? "it's from before the challenge started"
                         : at > c.endAt ? "it's after the challenge ended"
                         : w.m > 200000 ? "one activity can't be over 200 km" : "" };
@@ -5457,13 +5462,13 @@
                   </>)}
                   <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 12, fontSize: 15, lineHeight: 1.4, cursor: "pointer" }}>
                     <input type="checkbox" name="terms" required style={{ width: 24, height: 24, flex: "0 0 auto", marginTop: 1 }} />
-                    <span>I agree to the <b>challenge terms</b>: my name, bib and {goal ? "swim, bike and run progress" : "distance"} are shown to everyone in this challenge, and the {goal ? "runs, rides and swims" : "activities"} I add count towards it.</span>
+                    <span>I agree to the <b>challenge terms</b>: my name, bib and {goal ? "swim, bike and run progress" : "distance"} are shown to everyone in this challenge, and the {goal ? "runs, walks, hikes, rides and swims" : "activities"} I add count towards it.</span>
                   </label>
                   <details style={{ fontSize: 14, marginTop: 6 }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700 }}>Read the challenge terms</summary>
                     <ul style={{ margin: "6px 0 0", paddingLeft: 20, lineHeight: 1.5 }}>
                       <li>Everyone in {c.name || "this challenge"} can see your name, bib number, {goal ? "division, and how far along you are in each sport" : "total distance"} — and whether you've finished.</li>
-                      <li>Only {goal ? "runs, rides and swims" : "the activities"} you add from a workout screenshot or file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks, hikes, e-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
+                      <li>Only {goal ? "runs, walks, hikes, rides and swims" : "the activities"} you add from a workout screenshot or file{CH_STRAVA_LIVE ? " or from your connected Strava account" : ""} count. {goal ? "Walks and hikes count as run miles. E-bike rides and other activity types are left out. " : ""}Your maps, heart rate and other details aren't shown to anyone.</li>
                       <li>Activities count only between {chDayD(c.startDate, c.startAt)} and {chDayD(c.endDate, c.endAt)}. The host can remove anything that doesn't belong.</li>
                       <li>When you finish, your certificate and a sheet of your results {CH_EMAIL_LIVE ? "are sent to the email on your account" : "are ready to download here"}.</li>
                       <li>You can leave at any time: the host removes you, or you delete your account in Profile. See the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</li>
