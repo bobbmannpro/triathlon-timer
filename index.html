@@ -2404,8 +2404,9 @@
         const s = String(raw == null ? "" : raw).toLowerCase();
         if (!s) return null;
         if (/swim/.test(s)) return "swim";
+        if (/treadmill|running|virtual_?\s?run/.test(s)) return "run";   // anything on a treadmill is a run, in Zwift or Peloton too
         if (/bik|cycl|ride|spin|peloton|zwift/.test(s)) return "bike";
-        if (/run|jog|treadmill/.test(s)) return "run";
+        if (/run|jog/.test(s)) return "run";
         // walks and hikes are miles on foot: they count as run miles
         if (/walk|hik/.test(s)) return "run";
         // its own kind: a goal challenge leaves it out
@@ -4562,6 +4563,9 @@
       // the browser; the picture never leaves the phone). It must look like Strava:
       // Strava's own words or Strava orange, and none of another app's. Distance, time,
       // sport and day all come from the picture; nothing is typed.
+      // Anything on a treadmill is a run: an app's treadmill workout, or the machine's own screen.
+      const CH_TREAD = /treadmill|\btread\b|^(?![\s\S]*\b(?:ride|cycl|bik))[\s\S]*\bincline\b/i;
+      const CH_NOT_BIKE = /\brun(ning)?\b|treadmill|\bswim|\bwalk|\bhik(e|es|ing)\b/i;
       let chOcrP = null;
       function chOcr() {
         if (!chOcrP) chOcrP = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = () => res(window.Tesseract); sc.onerror = () => { chOcrP = null; rej(new Error("Couldn't load the screenshot reader — check your connection.")); }; document.head.appendChild(sc); });
@@ -4582,28 +4586,29 @@
       }
       const CH_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
       // Turns the recognised text into one workout, or says why it can't.
-      function chParseShot(text, px, now = Date.now(), fileAt = null) {
+      function chParseShot(text, px, now = Date.now(), fileAt = null, takenAt = null) {
         const t = String(text || "").replace(/[|]/g, " ").replace(/(\d)\s*([.,])\s+(\d)/g, "$1$2$3").replace(/(\d)\s+([.,])(\d)/g, "$1$2$3"), low = t.toLowerCase();
         // Walks and hikes count as run miles.
         const onFoot = /\bwalk(s|ing)?\b|\bhik(e|es|ing)\b/i.test(t) && !/\bride\b/i.test(t);
         // Indoor bikes: a bike trainer app (Zwift, Garmin, TrainerRoad, Rouvy…) or a photo of a
         // spin bike's display (RPM, watts, resistance…). Those show distance and time, not always a pace.
-        const indoor = /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|keiser|\btrip\b|\bkcal\b|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !onFoot && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
+        const tread = CH_TREAD.test(t);
+        const indoor = !tread && /zwift|trainerroad|rouvy|wahoo systm|peloton|indoor (cycl|ride|bike)|virtual ride|spin|keiser|\btrip\b|\bkcal\b|\brpm\b|watts?\b|resistance|\blevel\b/i.test(t) && !onFoot && !/\brun(ning)?\b|treadmill|\bswim/i.test(t);
         // Any app's workout screen counts (Strava, Garmin Connect, Apple Fitness, Coros…),
         // as long as it shows the sport, distance, time, pace or speed, and the date.
         // Apps often leave the pace off a hike: its distance and time are enough.
-        if (!indoor && !onFoot && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
+        if (!indoor && !onFoot && !tread && !/pace|speed|\/\s?(mi|km|100\s?(yd|m))\b|mph|km\/h|min\/(mi|km)/i.test(t)) return { error: "Couldn't find a pace or speed. Screenshot the workout's summary in your app — it needs the sport, distance, time, pace and date." };
         // distance
         const num = v => parseFloat(String(v).replace(/,/g, ""));
-        let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d])([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i)
-          || (indoor ? (m0 => m0 && [m0[0], m0[1], "mi"])(t.match(/\b(?:dist(?:ance)?|trip)\b[^\d]{0,12}(\d{1,3}\.\d{1,2})/i)) : null);   // spin bike screens: "DIST 12.4" (miles)
+        let dm = t.match(/distance[^\d]{0,16}([\d,]+(?:\.\d+)?)\s*(mi|km|yd|m)\b/i) || t.match(/(?<![\/\d.,]|\d:)([\d,]+(?:\.\d+)?)\s*(mi|km|yd)\b/i)
+          || (indoor || tread ? (m0 => m0 && [m0[0], m0[1], "mi"])(t.match(/\b(?:dist(?:ance)?|trip)\b[^\d]{0,12}(\d{1,3}\.\d{1,2})/i)) : null);   // spin bike screens: "DIST 12.4" (miles)
         if (!dm) return { error: "Couldn't find the distance. Make sure it's in the screenshot." };
         const PER = { mi: 1609.344, km: 1000, yd: 0.9144, m: 1 };
         const unitD = dm[2].toLowerCase(), m = Math.round(num(dm[1]) * PER[unitD]);
         if (!(m > 0)) return { error: "Couldn't read the distance." };
         // sport
         // 1. the workout's own name wins (Running, Outdoor Cycle, Pool Swim…)
-        const named = /\bswim(ming)?\b|open water|pool swim/i.test(t) ? "swim"
+        const named = CH_TREAD.test(t) ? "run" : /\bswim(ming)?\b|open water|pool swim/i.test(t) ? "swim"
           : onFoot || /\brun(ning)?\b|treadmill|\bjog/i.test(t) ? "run"
           : /\bride\b|\bcycl(e|ing)\b|\bbik(e|ing)\b|zwift|\bspin/i.test(t) ? "bike" : null;
         // 2. otherwise a best guess from the units and numbers
@@ -4630,7 +4635,7 @@
         if (/\btoday\b/i.test(t)) at = today.getTime();
         else if (/\byesterday\b/i.test(t)) at = today.getTime() - 86400000;
         else {
-          const md = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/i);
+          const md = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})(?:st|nd|rd|th)?(?![\d:]),?\s*(\d{4})?/i);   // "Jan1 @ 1:06 PM" when the gap is lost
           if (md) { const y = md[3] ? +md[3] : today.getFullYear(); const d = new Date(y, CH_MONTHS.indexOf(md[1].toLowerCase()), +md[2], 12);
             if (!md[3] && d.getTime() > now + 86400000) d.setFullYear(y - 1); at = d.getTime(); }
           else { const wd = t.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
@@ -4641,10 +4646,14 @@
             else if (wd) { const want = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].indexOf(wd[1].toLowerCase()); const d = new Date(today); while (d.getDay() !== want) d.setDate(d.getDate() - 1); at = d.getTime(); } }
         }
         // A spin bike display has no date: use when the photo was taken.
-        if (!at && indoor && fileAt) at = fileAt;
+        if (!at && (indoor || (tread && !/\brun(ning)?\b|\bwalk/i.test(t))) && fileAt) at = fileAt;
+        // A cropped workout screenshot can lose its date line: the time stored in the picture
+        // itself gives the day, and the athlete is told so before adding it.
+        const noDay = !at && !!takenAt;
+        if (noDay) at = takenAt;
         if (!at) return { error: "Couldn't find the date. Make sure the date (or \"Today\") is in the screenshot." };
         // start time of day ("at 1:39 PM")
-        const st = t.match(/(?:\bat|@)\s*(\d{1,2}):(\d{2})\s*([ap])\.?m/i) || t.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?m\b/i);
+        const st = noDay ? null : t.match(/(?:\bat|@)\s*(\d{1,2}):(\d{2})\s*([ap])\.?m/i) || t.match(/\b(\d{1,2}):(\d{2})\s*([ap])\.?m\b/i);
         if (st) { const d = new Date(at); let h = +st[1] % 12; if (/p/i.test(st[3])) h += 12; d.setHours(h, +st[2], 0, 0); at = d.getTime(); }
         if (!dur) return { error: "Couldn't find the workout's time. Make sure it's in the screenshot." };
         // 3. a guessed sport that gives an impossible speed: try the others and keep the one that fits
@@ -4658,15 +4667,38 @@
         const mmss = per => { const x = Math.round(per / mps); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); };
         const pace = sport === "bike" ? `${(mps * 2.23694).toFixed(1)} mph` : sport === "swim" ? `${mmss(91.44)} /100yd` : `${mmss(1609.344)} /mi`;
         if (mps > LIM[0]) return { error: `That works out to ${pace}, faster than any human ${sport === "bike" ? "rides" : sport === "swim" ? "swims" : "runs"} — check the screenshot shows the right distance and time.` };
-        return { workouts: [{ m, sport, at: Math.min(at, now), dur, pace }], dev: "Screenshot" };
+        return { workouts: [{ m, sport, at: Math.min(at, now), dur, pace, ...(noDay ? { noDay: true } : {}) }], dev: "Screenshot" };
       }
-      async function chReadShot(file) {
+      // Does distance over time agree with a pace printed on the picture ("15:23 /mi")? True when none is shown.
+      function chPaceFits(text, w) {
+        if (w.sport !== "run") return true;
+        const ps = [...String(text).matchAll(/\b(\d{1,2}):(\d{2})\s*[\/Il1]?\s*(mi|km)\b/gi)].map(x => (+x[1] * 60 + +x[2]) / (x[3].toLowerCase() === "km" ? 1000 : 1609.344));
+        const mine = w.dur / 1000 / w.m;
+        return !ps.length || ps.some(p => Math.abs(p - mine) / mine < 0.15);
+      }
+      async function chReadShot(file, takenAt = null) {
         const [T, px] = await Promise.all([chOcr(), chShotPixels(file)]);
         // Strava's dark mode reads better flipped to dark-on-light, and bigger.
         const prep = await (async () => { const url = URL.createObjectURL(file); try { const im = await chLoadImg(url); const k = Math.min(2, 1600 / im.width); const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); const g = cv.getContext("2d"); g.drawImage(im, 0, 0, cv.width, cv.height); const id = g.getImageData(0, 0, cv.width, cv.height), d = id.data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2]; const dark = sum / (d.length / 4) / 3 < 110; for (let i = 0; i < d.length; i += 4) { let y = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; if (dark) y = 255 - y; d[i] = d[i + 1] = d[i + 2] = y; } g.putImageData(id, 0, 0); return cv; } finally { URL.revokeObjectURL(url); } })();
-        const r = await T.recognize(prep, "eng");
-        const out = chParseShot(r.data.text, px, Date.now(), file.lastModified || null);
-        out.text = r.data.text || "";
+        const parse = text => chParseShot(text, px, Date.now(), file.lastModified || null, takenAt);
+        const t1 = (await T.recognize(prep, "eng")).data.text || "";
+        let out = parse(t1), text = t1;
+        // Garmin Connect prints the distance so large that the reader skips it at full size.
+        // When something's missing, or the numbers don't agree with the pace shown, read a
+        // smaller copy too, and then both together.
+        if (out.error || out.workouts[0].noDay || !chPaceFits(t1, out.workouts[0])) {
+          for (const w of [600, 480]) {
+            if (prep.width <= w) continue;
+            const sm = document.createElement("canvas"); sm.width = w; sm.height = Math.round(prep.height * w / prep.width);
+            const g = sm.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(prep, 0, 0, sm.width, sm.height);
+            const t2 = (await T.recognize(sm, "eng")).data.text || "";
+            text += "\n" + t2;
+            const tries = [parse(t2), parse(t2 + "\n" + t1)].filter(x => !x.error);
+            const good = tries.find(x => chPaceFits(t1 + "\n" + t2, x.workouts[0]) && !x.workouts[0].noDay) || tries.find(x => chPaceFits(t1 + "\n" + t2, x.workouts[0])) || (out.error ? tries[0] : null);
+            if (good) { out = good; break; }
+          }
+        }
+        out.text = text;
         const buf = await file.arrayBuffer();
         out.hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf))).slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
         return out;
@@ -4715,7 +4747,7 @@
           </div>
         );
       }
-      const chSrcText = x => !x ? "Other" : x.src === "shot" ? "Screenshot" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
+      const chSrcText = x => !x ? "Other" : x.src === "shot" ? "Screenshot" : x.src === "spin" && x.sport === "run" ? "Treadmill photo" : x.src === "file" ? ("file" + (x.dev ? " · " + x.dev : "")) : (CH_SRC_LABEL[x.src] || "Other");
       const CH_SPORTS = [["run", "Run"], ["walk", "Walk / run"], ["ride", "Ride"], ["any", "Any distance"]];
       const CH_KIND = { swim: { label: "Swim", icon: "🏊", colour: TM.swim }, bike: { label: "Bike", icon: "🚴", colour: TM.bike }, run: { label: "Run", icon: "🏃", colour: TM.run } };
       // Sport pick buttons keep their own sport colour (btnStyle turns most colours
@@ -5214,21 +5246,26 @@
           // A camera photo is read like a screenshot first (a photo of a watch, a treadmill or
           // a saved screenshot can carry a camera time too); only a photo the reader can't
           // use goes on as a spin bike display.
-          const taken = spinOK ? await chPhotoTakenAt(file).catch(() => null) : null;
+          const taken = shot ? await chPhotoTakenAt(file).catch(() => null) : null;
           setMsg(shot ? "Reading your screenshot… (the first time takes a few seconds)" : "Reading " + file.name + "…");
           let res;
-          try { res = shot ? await chReadShot(file) : parseActivityFile(file.name, await file.arrayBuffer()); }
+          try { res = shot ? await chReadShot(file, taken) : parseActivityFile(file.name, await file.arrayBuffer()); }
           catch (er) { setMsg("Couldn't read that " + (shot ? "screenshot" : "file") + ": " + er.message); return; }
-          if (res.error && taken) return spinPhoto(file, practice, taken, res);
-          if (res.error && spinOK && /keiser|schwinn|\btrip\b|\bspin|\brpm\b|watts?\b|resistance|\bkcal\b|\bdist\b/i.test(res.text || "") && !/\brun(ning)?\b|treadmill|\bswim|\bwalk|\bhik(e|es|ing)\b/i.test(res.text || "")) return spinPhoto(file, practice, null, res);
-          if (res.error) { setMsg(res.error); if (spinOK) setSpinAsk({ file, practice, read: res }); return; }
+          // A picture that names a run, walk, hike or swim is never offered as a bike ride.
+          const tread = CH_TREAD.test(res.text || ""), notBike = !tread && CH_NOT_BIKE.test(res.text || "");
+          if (res.error && tread && goal && sports.includes("run")) return spinPhoto(file, practice, taken, res, "run");
+          if (res.error && spinOK && taken && !notBike) return spinPhoto(file, practice, taken, res);
+          if (res.error && spinOK && /keiser|schwinn|\btrip\b|\bspin|\brpm\b|watts?\b|resistance|\bkcal\b|\bdist\b/i.test(res.text || "") && !notBike) return spinPhoto(file, practice, null, res);
+          if (res.error) { setMsg(res.error); if (spinOK && !notBike) setSpinAsk({ file, practice, read: res }); return; }
           if (practice) { const w = res.workouts[0]; setMsg("✓ Read it: " + (CH_KIND[w.sport] ? CH_KIND[w.sport].label.toLowerCase() : w.sport) + ", " + chFmt(w.m, unit) + ", " + chDur(w.dur) + " (" + w.pace + "), " + chWhen(w.at) + ". That was a practice, so nothing is saved. From " + chDayD(c.startDate, c.startAt) + " it counts."); return; }
           const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
           if (res.hash && mine.some(x => x.fh === res.hash)) { setMsg(shot ? "You've added that screenshot already." : "You've added that exact file already."); return; }
           const found = res.workouts.map((w, i) => {
             const at = Math.min(w.at || Date.now(), Date.now());
             // the same workout exported from two apps: same start, same distance
-            const twice = mine.some(x => Math.abs((x.at || 0) - at) < 120000 && Math.abs((x.m || 0) - w.m) < 50);
+            const twice = mine.some(x => Math.abs((x.at || 0) - at) < 120000 && Math.abs((x.m || 0) - w.m) < 50
+              // or the same picture cropped differently: same day, distance and time to the second
+              || (shot && w.dur && x.dur && Math.abs(x.dur - w.dur) < 1500 && Math.abs((x.m || 0) - w.m) < 50 && Math.abs((x.at || 0) - at) < 86400000));
             const ell = w.sport === "elliptical";
             return { ...w, key: i, at, sport: ell ? (goal ? "" : "run") : (w.sport || (goal ? "" : "run")), use: !twice && !(goal && ell), twice,
                      bad: goal && ell ? "elliptical sessions don't count, only runs, walks, hikes, rides and swims"
@@ -5241,44 +5278,48 @@
         }
         // A spin bike's display: its digits are hard to read off a photo, so the athlete checks
         // (or types) the distance and time from it. The photo is kept with the ride as proof.
-        async function spinPhoto(file, practice, taken, read) {
+        // The same form takes a treadmill's display, as a run.
+        async function spinPhoto(file, practice, taken, read, sport) {
           if (!file) return;
           setSpinAsk(null);
-          if (practice) { setMsg("✓ That's a photo of a spin bike display. From " + chDayD(c.startDate, c.startAt) + " you'll check the distance and time read off it, then add the ride. That was a practice, so nothing is saved."); return; }
+          if (practice) { setMsg("✓ That's a photo of a " + (sport === "run" ? "treadmill" : "spin bike or treadmill") + " display. From " + chDayD(c.startDate, c.startAt) + " you'll check the distance and time read off it, then add it. That was a practice, so nothing is saved."); return; }
           setMsg("Reading the display…");
-          let thumb = null, dist = "", time = "", fh = null;
+          let thumb = null, dist = "", time = "", fh = null, r0 = null;
           try {
             const url = URL.createObjectURL(file);
             try { const im = await chLoadImg(url); const k = Math.min(1, 320 / im.width); const cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); thumb = cv.toDataURL("image/jpeg", 0.6); }
             finally { URL.revokeObjectURL(url); }
             const r = read || await chReadShot(file).catch(() => ({}));
-            fh = r.hash || null;
+            fh = r.hash || null; r0 = r;
             const w = r.workouts && r.workouts[0];
-            if (w && w.sport === "bike") { dist = (w.m / 1609.344).toFixed(2).replace(/0$/, ""); time = chDur(w.dur); }
+            if (w && (w.sport === "bike" || w.sport === "run")) { if (!sport) sport = w.sport; dist = (w.m / 1609.344).toFixed(2).replace(/0$/, ""); time = chDur(w.dur); }
           } catch (er) { setMsg("Couldn't open that photo: " + er.message); return; }
           const mine = [...((me && me.entries) || []), ...((me && me.pending) || [])];
           if (fh && mine.some(x => x.fh === fh)) { setMsg("You've added that photo already."); return; }
           setEntry(null); setImp(null);
           setMsg(dist ? "" : "Type the distance and time from your display.");
           if (taken === undefined) taken = await chPhotoTakenAt(file);
-          setSpin({ thumb, fh, dist, time, exif: !!taken, at: Math.min(taken || file.lastModified || Date.now(), Date.now()) });
+          if (!sport && /keiser|schwinn|\bspin|\brpm\b|resistance|cycl/i.test((r0 && r0.text) || "")) sport = "bike";
+          if (!sports.includes("run")) sport = "bike";
+          setSpin({ sport: sport || "", thumb, fh, dist, time, exif: !!taken, at: Math.min(taken || file.lastModified || Date.now(), Date.now()) });
         }
         async function saveSpin() {
           if (savingRef.current) return; savingRef.current = true;
           try { return await saveSpinNow(); } finally { savingRef.current = false; }
         }
         async function saveSpinNow() {
+          if (!spin.sport) { setMsg("Tap Bike or Treadmill first."); return; }
           const d = parseFloat(String(spin.dist).replace(",", "."));
           if (!(d > 0)) { setMsg("Enter the distance from the display (TRIP or DIST)."); return; }
           const p = String(spin.time || "").split(":").map(Number).filter(x => !isNaN(x));
           const dur = p.length >= 2 ? p.reduce((a, x) => a * 60 + x, 0) * 1000 : null;
-          if (!dur) { setMsg("Enter the ride's time as minutes:seconds (like 45:10) or hours:minutes:seconds."); return; }
+          if (!dur) { setMsg("Enter the time as minutes:seconds (like 45:10) or hours:minutes:seconds."); return; }
           const m = Math.round(d * (spin.unit === "km" ? 1000 : 1609.344)), mph = (m / 1609.344) / (dur / 3600000);
-          if (mph > 40) { setMsg(`That works out to ${mph.toFixed(1)} mph — check the distance and time.`); return; }
-          if (chBefore(c, spin.at) || spin.at > c.endAt) { setMsg(`The photo was taken ${chWhen(spin.at)} — only rides from ${chDayD(c.startDate, c.startAt)} to ${chDayD(c.endDate, c.endAt)} count.`); return; }
+          if (mph > (spin.sport === "run" ? 14.5 : 40)) { setMsg(`That works out to ${mph.toFixed(1)} mph — check the distance and time.`); return; }
+          if (chBefore(c, spin.at) || spin.at > c.endAt) { setMsg(`The photo was taken ${chWhen(spin.at)} — only workouts from ${chDayD(c.startDate, c.startAt)} to ${chDayD(c.endDate, c.endAt)} count.`); return; }
           try {
-            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? "bike" : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, exif: spin.exif || null, added: Date.now() });
-            setSpin(null); setMsg("✓ Added a " + chFmt(m, unit) + " spin ride");
+            await ref.child("entrants/" + currentUser.uid + "/entries").push({ m, sport: goal ? spin.sport : null, at: spin.at, dur, src: "spin", thumb: spin.thumb || null, fh: spin.fh || null, exif: spin.exif || null, added: Date.now() });
+            setSpin(null); setMsg("✓ Added a " + chFmt(m, unit) + (spin.sport === "run" ? " treadmill run" : " bike ride"));
           } catch (er) { setMsg("Couldn't save: " + er.message); }
         }
         async function saveImport() {
@@ -5545,7 +5586,7 @@
                   style={{ ...btnStyle(TM.warn), background: TM.clockInk, color: TM.ink, borderColor: TM.ink, borderWidth: 3, minHeight: 72, fontSize: 19,
                            display: "flex", alignItems: "center", justifyContent: "center", gap: 10, boxShadow: "0 3px 0 rgba(0,0,0,0.35)" }}>
                   <LineIcon name="camera" size={26} /> Add a workout screenshot</button>
-                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin.{goal && sports.includes("bike") ? " Spin bike? Take a photo of the display (distance and time) when you finish and add it with the same button — right away or later from your photos; it counts for the day the photo was taken." : ""} Everything is read off the picture.</div>
+                <div style={TM_CAPTION}>Open the workout in your app (Strava, Garmin Connect, Apple Fitness, Coros…) and screenshot the summary showing the sport, distance, time, pace and date. Bike trainer? Screenshot the ride in Zwift or Garmin.{goal && sports.includes("bike") ? " Treadmill or spin bike? A screenshot works, or take a photo of the machine's display (distance and time) when you finish and add it with the same button — right away or later from your photos; it counts for the day the photo was taken." : ""} Everything is read off the picture.</div>
                 <a href={"mailto:support@timeathon.com?subject=" + encodeURIComponent((c.name || "Challenge") + " · bib " + me.bib + " · " + me.name + " · screenshot won't go through") + "&body=" + encodeURIComponent("Attach the screenshot of your workout to this email and send it. A host will check it and add it for you.\n\nWhat went wrong (optional):\n")}
                   style={{ ...TM_CAPTION, fontWeight: 800, color: TM.ink }}>Screenshot won't go through? <LineIcon name="mail" inline />Email it to the hosts and they'll add it for you.</a>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
@@ -5604,13 +5645,17 @@
               </div>
             )}
             {spin && (
-              <div style={{ ...rowStyle(TM.bike), marginTop: 14 }}>
-                <div style={{ fontSize: 18, fontWeight: 900 }}><LineIcon name="bike" inline />Spin bike ride</div>
+              <div style={{ ...rowStyle(spin.sport === "run" ? TM.run : spin.sport ? TM.bike : TM.warn), marginTop: 14 }}>
+                <div style={{ fontSize: 18, fontWeight: 900 }}>{spin.sport === "run" ? <><LineIcon name="run" inline />Treadmill run</> : spin.sport ? <><LineIcon name="bike" inline />Spin bike ride</> : "Bike or treadmill?"}</div>
+                {sports.includes("run") && <div style={{ display: "flex", gap: 6, margin: "8px 0" }}>
+                  {[["bike", "Bike"], ["run", "Treadmill"]].map(([sp, lbl]) => <button type="button" key={sp} onClick={() => setSpin({ ...spin, sport: sp })} aria-pressed={spin.sport === sp}
+                    style={{ ...chSportBtn(sp, spin.sport !== sp), flex: 1, minHeight: 56, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 }}><LineIcon name={sp} size={22} />{lbl}</button>)}
+                </div>}
                 <div style={TM_CAPTION}>Photo taken <b>{chWhen(spin.at)}</b>{spin.exif ? " (from the photo itself)" : ""}. Only photos taken between {chDayD(c.startDate, c.startAt)} and {chDayD(c.endDate, c.endAt)} count. Check the numbers match your display.</div>
                 <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "flex-start" }}>
                   {spin.thumb && <img src={spin.thumb} alt="Your display" style={{ width: 110, borderRadius: 6, border: `1px solid ${TM.line}` }} />}
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
-                    <label><span style={TM_LABEL}>Distance (TRIP)</span>
+                    <label><span style={TM_LABEL}>{spin.sport === "run" ? "Distance" : "Distance (TRIP)"}</span>
                       <div style={{ display: "flex", gap: 4 }}>
                         <input value={spin.dist} onChange={e => setSpin({ ...spin, dist: e.target.value })} inputMode="decimal" placeholder="e.g. 12.4" style={{ ...inputS, width: "100%", minWidth: 0 }} />
                         <select value={spin.unit || "mi"} onChange={e => setSpin({ ...spin, unit: e.target.value })} aria-label="Unit" style={{ ...inputS, width: 66, padding: "0 4px" }}><option>mi</option><option>km</option></select>
@@ -5639,6 +5684,7 @@
                         {r.dur ? <span style={{ fontSize: 17, fontWeight: 800 }}>· {chDur(r.dur)}</span> : null}
                       </label>
                       <div style={TM_CAPTION}>{chWhen(r.at)}{r.twice ? " · you've logged this one already, so it's left out — tick it if it really is a second activity" : ""}</div>
+                      {r.noDay && <div style={{ ...TM_CAPTION, fontWeight: 800, marginTop: 4 }}>There's no date in this picture, so it goes on the day the picture was taken. Different day? Cancel and add a screenshot that shows the date.</div>}
                       {r.bad ? <div style={{ fontWeight: 800, color: TM.live, marginTop: 4 }}>This one can't count — {r.bad}.</div> : goal && (
                         <>
                           <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
@@ -5690,7 +5736,7 @@
             )}
             {msg && <div role="status" style={{ fontWeight: 800, marginTop: 10 }}>{msg}</div>}
             {spinAsk && !spin && (
-              <button onClick={() => spinPhoto(spinAsk.file, spinAsk.practice, null, spinAsk.read)} style={{ ...btnStyle(TM.bike, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}><LineIcon name="bike" inline />Is it a photo of a spin bike's display? Add it as a spin ride</button>
+              <button onClick={() => spinPhoto(spinAsk.file, spinAsk.practice, null, spinAsk.read)} style={{ ...btnStyle(TM.bike, true), minHeight: 48, width: "100%", marginTop: 8, fontSize: 15 }}><LineIcon name="bike" inline />Is it a photo of a bike or treadmill display? Add it that way</button>
             )}
 
             {(me.entries.length > 0 || me.pending.length > 0) && (
